@@ -717,7 +717,7 @@ window.__ModuleLoader__.load({
             onClick: function (event) { event.stopPropagation(); todoReopen(todo, t, services, refresh) },
           }, t('todoReopen'))) : null,
         h('div', { className: 'dwc-todo-item-meta' },
-          meta.map(function (text) { return h('span', { key: text }, text) })))
+          meta.map(function (text, index) { return h('span', { key: index }, text) })))
     }
 
     function TodoBrowser(props) {

@@ -664,8 +664,12 @@ async function handlePlan(ctx, req, res, config) {
 async function handleCommit(ctx, req, res, config) {
   const body = await readRequest(req, res)
   if (body === undefined) return
-  const target = resolveTarget(ctx, res, body.sessionId)
-  if (target === undefined) return
+  // 没有新会话就没有继承，这种 commit 不接受：宁可整次失败，也不写一份接不上的状态。
+  const newSessionId = body.newSessionId
+  if (typeof newSessionId !== 'string' || !SESSION_ID.test(newSessionId)) {
+    send(res, 400, { code: 'tidy/invalid-session', error: 'commit requires a valid newSessionId' })
+    return
+  }
   let status
   try {
     status = normalizeStatus(body.status)
@@ -674,57 +678,69 @@ async function handleCommit(ctx, req, res, config) {
     return
   }
   status.updatedAt = new Date().toISOString()
-  // 没有新会话就没有继承，这种 commit 不接受：宁可整次失败，也不写一份接不上的状态。
-  const newSessionId = body.newSessionId
-  if (typeof newSessionId !== 'string' || !SESSION_ID.test(newSessionId)) {
-    send(res, 400, { code: 'tidy/invalid-session', error: 'commit requires a valid newSessionId' })
+
+  // 待办按自己的记录校验，不要求旧会话还活着：预览看久了，会话可能已经被回收。
+  const requestedTodo = typeof body.todoId === 'string' && body.todoId !== ''
+  if (requestedTodo) {
+    const todo = await readTodo(config, body.todoId)
+    if (todo === undefined) {
+      send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
+      return
+    }
+    if (typeof body.sessionId !== 'string' || body.sessionId !== todo.sessionId) {
+      send(res, 409, { code: 'todo/session-mismatch', error: '这条待办当前不属于这个会话' })
+      return
+    }
+    if (newSessionId === todo.sessionId) {
+      send(res, 400, { code: 'tidy/invalid-session', error: 'newSessionId must differ from the source session' })
+      return
+    }
+    await writeTodoCommit(ctx, res, config, todo, status, newSessionId)
     return
   }
+
+  const target = resolveTarget(ctx, res, body.sessionId)
+  if (target === undefined) return
   if (newSessionId === target.session.id) {
     send(res, 400, { code: 'tidy/invalid-session', error: 'newSessionId must differ from the source session' })
     return
   }
-  const requestedTodo = typeof body.todoId === 'string' && body.todoId !== ''
-  const todo = requestedTodo
-    ? await readTodo(config, body.todoId)
-    : await findTodoBySession(config, target.session.id)
-  if (requestedTodo && todo === undefined) {
-    send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
-    return
-  }
-  if (todo !== undefined) {
-    if (todo.sessionId !== target.session.id) {
-      send(res, 409, { code: 'todo/session-mismatch', error: '这条待办当前不属于这个会话' })
-      return
-    }
-    try {
-      const next = normalizeTodo({
-        ...todo,
-        ...status,
-        id: todo.id,
-        title: todo.title,
-        cwd: todo.cwd,
-        sessionId: newSessionId,
-        status: 'open',
-        // 项目名是身份，模型漏掉就沿用旧的，不让一次空输出把它清空。
-        project: status.project || todo.project || todo.title,
-        // 用户或模型没给 scope 就沿用旧范围，不能因为一次空输出把授权清掉。
-        scope: status.scope.length > 0 ? status.scope : todo.scope,
-        updatedAt: new Date().toISOString(),
-      })
-      const absolute = await writeJson(todoPath(config, todo.id), next)
-      const live = liveSession(ctx, newSessionId)
-      if (live !== undefined) grantScope(ctx, live, next.scope)
-      send(res, 200, { ok: true, status: next, path: absolute, title: todo.title, todoId: todo.id })
-    } catch (error) {
-      send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })
-    }
+  // 没带 todoId 但会话绑着待办：按待办写，别落进旧的 per-session 路径。
+  const bound = await findTodoBySession(config, target.session.id)
+  if (bound !== undefined) {
+    await writeTodoCommit(ctx, res, config, bound, status, newSessionId)
     return
   }
   status.project = status.project || basename(target.cwd)
   try {
     const absolute = await writeStatusFile(target.cwd, config, target.session.id, status, newSessionId)
     send(res, 200, { ok: true, status, path: absolute, title: sessionTitleOf(ctx, target.session) })
+  } catch (error) {
+    send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/** 把新状态写回待办，并把归属会话换成新会话。 */
+async function writeTodoCommit(ctx, res, config, todo, status, newSessionId) {
+  try {
+    const next = normalizeTodo({
+      ...todo,
+      ...status,
+      id: todo.id,
+      title: todo.title,
+      cwd: todo.cwd,
+      sessionId: newSessionId,
+      status: 'open',
+      // 项目名是身份，模型漏掉就沿用旧的，不让一次空输出把它清空。
+      project: status.project || todo.project || todo.title,
+      // 用户或模型没给 scope 就沿用旧范围，不能因为一次空输出把授权清掉。
+      scope: status.scope.length > 0 ? status.scope : todo.scope,
+      updatedAt: new Date().toISOString(),
+    })
+    const absolute = await writeJson(todoPath(config, todo.id), next)
+    const live = liveSession(ctx, newSessionId)
+    if (live !== undefined) grantScope(ctx, live, next.scope)
+    send(res, 200, { ok: true, status: next, path: absolute, title: todo.title, todoId: todo.id })
   } catch (error) {
     send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })
   }

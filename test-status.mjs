@@ -262,6 +262,25 @@ async function exists(path) {
   await b.cleanup()
 }
 
+// 4c. 待办的 commit 不依赖旧会话还活着：预览期间会话被回收也能写。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const prepared = await b.call('/plugins/dsh-project/todos/prepare', {})
+  const todoId = prepared.payload.id
+  await b.call('/plugins/dsh-project/todos/create', {
+    id: todoId, title: '冷会话', sessionId: 'session-cold', scope: [],
+  })
+  const committed = await b.call('/plugins/dsh-project/status/commit', {
+    sessionId: 'session-cold',
+    newSessionId: 'session-cold-next',
+    todoId,
+    status: { goal: 'g', state: 's' },
+  })
+  assert.equal(committed.status, 200, JSON.stringify(committed.payload))
+  assert.equal(committed.payload.status.sessionId, 'session-cold-next')
+  await b.cleanup()
+}
+
 // 5. 纯函数：JSON 提取、会话压缩截断、状态清洗。
 {
   assert.deepEqual(parseStatusText('x {"a":1} y'), { a: 1 })
