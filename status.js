@@ -33,6 +33,7 @@ const INSTRUCTION = [
   '只输出 JSON，不要解释，不要代码块。',
   '',
   '字段要求：',
+  '- summary：给用户看的接续摘要，100-200 字，一段连贯的话：上一轮在做什么、得出了什么结论、现在停在哪。',
   '- goal：项目目标，一句话；不明确就写当前在做的事。',
   '- state：当前进展，一句话。',
   '- doing：正在做的事，字符串数组，最多 5 条。',
@@ -46,6 +47,13 @@ const INSTRUCTION = [
   '- 讨论过程、被否定的方案、一次性的琐事都不要写。',
   '- 已知的旧状态如果仍然有效就保留，过时就删掉。',
 ].join('\n')
+
+/** 去掉摘要后的状态副本：摘要每次重写，不作为下一版的输入。 */
+function withoutSummary(status) {
+  const { summary, ...rest } = status
+  void summary
+  return rest
+}
 
 function positiveInt(value, fallback) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
@@ -172,6 +180,7 @@ export function normalizeStatus(value) {
   }
   return {
     project: text(value.project, 120),
+    summary: text(value.summary, 500),
     goal: text(value.goal, 500),
     state: text(value.state, 500),
     doing: list(value.doing, 5, 200),
@@ -266,11 +275,13 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     throw error
   }
   const project = previous?.project || basename(cwd)
+  // 摘要永远按这轮对话重写：把旧的带进去，模型多半会照抄一份过期的。
+  const previousBody = previous === undefined ? undefined : withoutSummary(previous)
   const prompt = [
     INSTRUCTION,
     '',
     `项目名：${project}`,
-    previous === undefined ? '' : `上一版状态（合并后输出新版）：\n${JSON.stringify(previous, null, 2)}`,
+    previousBody === undefined ? '' : `上一版状态（合并后输出新版）：\n${JSON.stringify(previousBody, null, 2)}`,
     '',
     '对话：',
     transcript,

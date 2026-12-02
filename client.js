@@ -107,6 +107,7 @@ window.__ModuleLoader__.load({
         tidyCommitFailed: '写入状态失败：{message}',
         tidyLeftover: '新会话已经开好，但旧会话没删掉：{message}。重启 dsh 后可以在侧栏手动删。',
         tidyHandoff: '接着上一轮继续。项目状态已经同步到这条会话。现在待命：不要开始任何工作，也不要调用工具，等我下一步指示。',
+        tidyHandoffSummary: '上一轮：{summary}',
         tidyUnknown: '未知错误',
         diffTitle: '与上次相比',
         diffFirst: '这是第一次整理，没有比较对象。',
@@ -198,6 +199,7 @@ window.__ModuleLoader__.load({
         tidyCommitFailed: 'Could not write status: {message}',
         tidyLeftover: 'The new session is ready, but the old one could not be deleted: {message}. Delete it from the sidebar after restarting dsh.',
         tidyHandoff: 'Continuing from the previous session. Project status is already synced here. Stand by: do not start any work and do not call tools until I say what is next.',
+        tidyHandoffSummary: 'Previous session: {summary}',
         tidyUnknown: 'unknown error',
         diffTitle: 'Compared with last time',
         diffFirst: 'First tidy for this session; nothing to compare.',
@@ -1329,14 +1331,15 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 新会话是白板：补一句最短的接续说明，让人一眼看出这条接的是哪一轮。
-     * 发不出去也只是空会话，状态已经写进去了，不影响继承。
+     * 新会话是白板：先给一段上一轮的摘要，再让模型待命。
+     * 摘要由状态生成时一起写，用户看完就知道之前聊到哪。发不出去也只影响这一句。
      */
-    function tidyHandoff(sessions, sessionId, t) {
+    function tidyHandoff(sessions, sessionId, status, t) {
       if (!sessions || typeof sessions.using !== 'function') return Promise.resolve()
+      var text = tidyHandoffText(status, t)
       return Promise.resolve(sessions.using(sessionId, { source: 'controllerOperation' }, function (reference) {
         return Promise.resolve(reference.ready).then(function () {
-          return reference.binding.session.prompt([{ type: 'text', text: t('tidyHandoff') }], 'queue')
+          return reference.binding.session.prompt([{ type: 'text', text: text }], 'queue')
         }).then(function (result) {
           if (result !== undefined && result !== null && result.ok === false) {
             var reason = result.error && result.error.message ? result.error.message : 'prompt rejected'
@@ -1346,6 +1349,15 @@ window.__ModuleLoader__.load({
       })).catch(function (error) {
         console.warn('[dsh-project] tidy handoff failed', error)
       })
+    }
+
+    /** 摘要在前、待命指令在后：最后一句决定模型做什么。 */
+    function tidyHandoffText(status, t) {
+      var summary = status !== null && typeof status === 'object' && typeof status.summary === 'string'
+        ? status.summary.trim()
+        : ''
+      if (summary === '') return t('tidyHandoff')
+      return t('tidyHandoffSummary', { summary: summary }) + '\n\n' + t('tidyHandoff')
     }
 
     /**
@@ -1469,7 +1481,7 @@ window.__ModuleLoader__.load({
                 }
                 setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
                 // 切过去之后补一句接续说明，别留一条纯白板。
-                tidyHandoff(sessions, newId, t)
+                tidyHandoff(sessions, newId, status, t)
               })
             }).catch(function (error) {
               close()
