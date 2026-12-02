@@ -123,6 +123,7 @@ window.__ModuleLoader__.load({
         todoScopeLabel: '工作范围',
         todoScopePlaceholder: '一行一个绝对路径，文件或目录都行（可选）',
         todoScopeHint: '写权限按目录授权；文件按父目录算。',
+        todoScopeInvalid: '范围只收绝对路径：{path}',
         todoCreate: '创建并打开',
         todoCreating: '创建中…',
         todoCreateFailed: '创建待办失败：{message}',
@@ -247,6 +248,7 @@ window.__ModuleLoader__.load({
         todoScopeLabel: 'Scope',
         todoScopePlaceholder: 'One absolute path per line, file or directory (optional)',
         todoScopeHint: 'Write access is granted per directory; a file grants its parent.',
+        todoScopeInvalid: 'Scope only accepts absolute paths: {path}',
         todoCreate: 'Create and open',
         todoCreating: 'Creating…',
         todoCreateFailed: 'Could not create the todo: {message}',
@@ -542,6 +544,10 @@ window.__ModuleLoader__.load({
     function basenameOf(path) {
       var parts = String(path || '').split(/[\\/]+/).filter(function (part) { return part !== '' })
       return parts.length === 0 ? '' : parts[parts.length - 1]
+    }
+
+    function isAbsolutePath(value) {
+      return typeof value === 'string' && (value.charAt(0) === '/' || /^[A-Za-z]:[\\/]/.test(value))
     }
 
     function Icon(html) {
@@ -1521,6 +1527,12 @@ window.__ModuleLoader__.load({
         }).filter(function (line) {
           return line !== ''
         })
+        for (var i = 0; i < scope.length; i++) {
+          if (!isAbsolutePath(scope[i])) {
+            window.alert(t('todoScopeInvalid', { path: scope[i] }))
+            return
+          }
+        }
         var live = typeof services === 'function' ? services() : {}
         var sessions = live.sessions
         if (!sessions || typeof sessions.create !== 'function') {
