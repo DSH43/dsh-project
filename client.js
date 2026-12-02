@@ -2013,6 +2013,8 @@ window.__ModuleLoader__.load({
               setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
               // 切过去之后补一句接续说明，别留一条纯白板。
               tidyHandoff(sessions, newId, status, t)
+              // commit 已经把归属会话换掉了，列表立刻刷新，别等删除结果。
+              if (typeof refresh === 'function') refresh()
             })
           }).catch(function (error) {
             close()
