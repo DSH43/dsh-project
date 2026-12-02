@@ -9,24 +9,35 @@
  * 换会话由客户端负责。任何一个失败都停在原地。
  */
 
-import { readFileSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises'
+import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
 
 const BASE_PATH = '/plugins/dsh-project'
 const PLAN_ROUTE = BASE_PATH + '/status/plan'
 const COMMIT_ROUTE = BASE_PATH + '/status/commit'
 const READ_ROUTE = BASE_PATH + '/status/read'
+const TODO_LIST_ROUTE = BASE_PATH + '/todos/list'
+const TODO_PREPARE_ROUTE = BASE_PATH + '/todos/prepare'
+const TODO_CREATE_ROUTE = BASE_PATH + '/todos/create'
+const TODO_CLOSE_ROUTE = BASE_PATH + '/todos/close'
+const TODO_BIND_ROUTE = BASE_PATH + '/todos/bind'
 const MAX_BODY_BYTES = 1024 * 1024
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
+const TODO_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const SECTION_NAME = 'project:status'
 /** 排在人物设定（0）和工作区上下文（100）之后、计划策略（500）之前。 */
 const SECTION_ORDER = 120
 
 const DEFAULT_STATUS_DIR = '.dsh/status'
+const DEFAULT_TODO_DIR = join(homedir(), '.dsh', 'dsh-project', 'todos')
 const DEFAULT_MAX_SOURCE_CHARS = 160000
 const DEFAULT_MAX_TOKENS = 8192
 const DEFAULT_TIMEOUT_MS = 120000
+const MAX_SCOPE_ITEMS = 16
+const MAX_SCOPE_LENGTH = 500
 
 const INSTRUCTION = [
   '你是项目状态记录员。下面是一段工作对话，请把它压缩成一份项目状态 JSON。',
@@ -41,6 +52,7 @@ const INSTRUCTION = [
   '- decisions：当前仍然有效的决策，数组，每项 {"text":"…","why":"…"}；被否掉的方案不要写。',
   '- rules：必须遵守的规则，字符串数组，最多 8 条。',
   '- next：下一步做什么，一句话。',
+  '- scope：这个待办真正要读写的绝对路径（文件或目录），字符串数组，最多 16 条。只写对话里明确出现过、或者你确定要反复访问的路径；不确定就不写，不要编。',
   '',
   '纪律：',
   '- 只记录改变判断的事实和仍然有效的结论。',
@@ -59,7 +71,7 @@ function positiveInt(value, fallback) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : fallback
 }
 
-/** 状态相关的配置；路径必须是相对的，避免写到工作区外。 */
+/** 状态相关的配置；statusDir 必须相对，todoDir 走全局绝对路径。 */
 export function resolveStatusConfig(config) {
   const source = config !== null && typeof config === 'object' ? config : {}
   const raw = typeof source.statusDir === 'string' && source.statusDir.trim() !== ''
@@ -68,8 +80,12 @@ export function resolveStatusConfig(config) {
   if (isAbsolute(raw)) throw new Error('statusDir 必须是相对路径')
   const clean = normalize(raw)
   if (clean === '..' || clean.startsWith('..' + sep)) throw new Error('statusDir 不能跳出会话目录')
+  const rawTodo = typeof source.todoDir === 'string' && source.todoDir.trim() !== ''
+    ? source.todoDir.trim()
+    : DEFAULT_TODO_DIR
   return {
     statusDir: clean,
+    todoDir: isAbsolute(rawTodo) ? normalize(rawTodo) : DEFAULT_TODO_DIR,
     maxSourceChars: positiveInt(source.maxSourceChars, DEFAULT_MAX_SOURCE_CHARS),
     maxTokens: positiveInt(source.maxTokens, DEFAULT_MAX_TOKENS),
     timeoutMs: positiveInt(source.timeoutMs, DEFAULT_TIMEOUT_MS),
@@ -146,6 +162,86 @@ export async function listStatusFiles(cwd, config) {
   }
 }
 
+/** 范围只收绝对路径；文件或目录都行，重复的去掉。 */
+export function normalizeScope(value) {
+  if (!Array.isArray(value)) return []
+  const out = []
+  for (const entry of value) {
+    if (typeof entry !== 'string') continue
+    const item = entry.trim().slice(0, MAX_SCOPE_LENGTH)
+    if (item === '' || !isAbsolute(item)) continue
+    if (out.indexOf(item) >= 0) continue
+    out.push(item)
+    if (out.length >= MAX_SCOPE_ITEMS) break
+  }
+  return out
+}
+
+/** 一个 todo 的落盘路径；id 已经过正则校验，不会有路径分隔符。 */
+function todoPath(config, id) {
+  return join(config.todoDir, id + '.json')
+}
+
+/** 这条 todo 的草稿目录：会话 cwd 用它，不参与“这是哪个项目”的判断。 */
+export function todoWorkDir(config, id) {
+  return join(config.todoDir, id, 'work')
+}
+
+/** 读一条 todo；不存在或坏了都返回 undefined。 */
+export async function readTodo(config, id) {
+  if (typeof id !== 'string' || !TODO_ID.test(id)) return undefined
+  try {
+    return normalizeTodo(JSON.parse(await readFile(todoPath(config, id), 'utf8')))
+  } catch {
+    return undefined
+  }
+}
+
+/** 列出全部 todo，最近更新的排前面。 */
+export async function listTodos(config) {
+  try {
+    const names = await readdir(config.todoDir)
+    const todos = []
+    for (const name of names) {
+      if (!name.endsWith('.json')) continue
+      try {
+        todos.push(normalizeTodo(JSON.parse(await readFile(join(config.todoDir, name), 'utf8'))))
+      } catch {
+        // 坏文件不拖垮整个列表
+      }
+    }
+    return todos.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+  } catch {
+    return []
+  }
+}
+
+/** 按当前会话找它所属的 todo。 */
+export async function findTodoBySession(config, sessionId) {
+  if (typeof sessionId !== 'string' || sessionId === '') return undefined
+  const todos = await listTodos(config)
+  return todos.find(todo => todo.sessionId === sessionId)
+}
+
+/** 同步版本，给每一步都要跑的系统提示词用。 */
+export function findTodoBySessionSync(config, sessionId) {
+  if (typeof sessionId !== 'string' || sessionId === '') return undefined
+  try {
+    for (const name of readdirSync(config.todoDir)) {
+      if (!name.endsWith('.json')) continue
+      try {
+        const todo = normalizeTodo(JSON.parse(readFileSync(join(config.todoDir, name), 'utf8')))
+        if (todo.sessionId === sessionId) return todo
+      } catch {
+        // 坏文件跳过
+      }
+    }
+  } catch {
+    // todo 目录还没建
+  }
+  return undefined
+}
+
 /** 把模型或客户端给的任意对象收成固定形状；字段缺失就留空，不抛。 */
 export function normalizeStatus(value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
@@ -188,9 +284,31 @@ export function normalizeStatus(value) {
     decisions,
     rules: list(value.rules, 8, 200),
     next: text(value.next, 500),
+    scope: normalizeScope(value.scope),
     updatedAt: typeof value.updatedAt === 'string' && value.updatedAt !== ''
       ? value.updatedAt.slice(0, 40)
       : new Date().toISOString(),
+  }
+}
+
+/** todo 记录：状态字段全收，另加身份、归属会话、草稿目录和工作范围。 */
+export function normalizeTodo(value) {
+  const base = normalizeStatus(value)
+  const id = typeof value.id === 'string' ? value.id.trim().slice(0, 80) : ''
+  const title = typeof value.title === 'string' ? value.title.trim().slice(0, 120) : ''
+  const sessionId = typeof value.sessionId === 'string' ? value.sessionId.trim().slice(0, 200) : ''
+  const cwd = typeof value.cwd === 'string' && isAbsolute(value.cwd) ? value.cwd.slice(0, 1000) : ''
+  return {
+    id,
+    title: title === '' ? '未命名待办' : title,
+    status: value.status === 'done' ? 'done' : 'open',
+    sessionId,
+    cwd,
+    ...base,
+    createdAt: typeof value.createdAt === 'string' && value.createdAt !== ''
+      ? value.createdAt.slice(0, 40)
+      : new Date().toISOString(),
+    closedAt: typeof value.closedAt === 'string' ? value.closedAt.slice(0, 40) : '',
   }
 }
 
@@ -274,7 +392,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     error.code = 'tidy/no-model'
     throw error
   }
-  const project = previous?.project || basename(cwd)
+  const project = previous?.project || previous?.title || basename(cwd)
   // 摘要永远按这轮对话重写：把旧的带进去，模型多半会照抄一份过期的。
   const previousBody = previous === undefined ? undefined : withoutSummary(previous)
   const prompt = [
@@ -325,6 +443,10 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
   }
   const parsed = normalizeStatus(parseStatusText(text))
   parsed.project = parsed.project || project
+  // 模型偶尔会漏掉 scope：上一版还在用的路径不能因为一次输出缺失就丢。
+  if (parsed.scope.length === 0 && Array.isArray(previous?.scope) && previous.scope.length > 0) {
+    parsed.scope = normalizeScope(previous.scope)
+  }
   parsed.updatedAt = new Date().toISOString()
   return { status: parsed, transcript }
 }
@@ -366,6 +488,61 @@ export function renderStatusPrompt(status) {
   if (status.next) lines.push(`- 下一步：${status.next}`)
   lines.push('', '这份状态是上次整理的结果。继续工作前先按它对齐；阶段结束用 /tidy 更新。')
   return lines.join('\n')
+}
+
+/** todo 版状态：标题和工作范围排在最前，模型先知道自己在为哪件事干活。 */
+export function renderTodoPrompt(todo) {
+  if (todo === undefined) return ''
+  const lines = ['## 待办状态（本会话上次整理）']
+  lines.push(`- 待办：${todo.title}`)
+  if (todo.goal) lines.push(`- 目标：${todo.goal}`)
+  if (todo.state) lines.push(`- 当前：${todo.state}`)
+  if (todo.doing.length > 0) lines.push(`- 在做：${todo.doing.join('；')}`)
+  if (todo.todo.length > 0) lines.push(`- 待办项：${todo.todo.join('；')}`)
+  if (todo.decisions.length > 0) {
+    lines.push(`- 决策：${todo.decisions.map(entry => entry.why === '' ? entry.text : `${entry.text}（${entry.why}）`).join('；')}`)
+  }
+  if (todo.rules.length > 0) lines.push(`- 规则：${todo.rules.join('；')}`)
+  if (todo.scope.length > 0) lines.push(`- 工作范围：${todo.scope.join('；')}`)
+  if (todo.next) lines.push(`- 下一步：${todo.next}`)
+  lines.push(
+    '',
+    '范围之外的文件不要碰；需要新路径就自己用绝对路径访问，并在下次 /tidy 时写进范围。',
+    '这份状态是上次整理的结果。继续工作前先按它对齐；阶段结束用 /tidy 更新。',
+  )
+  return lines.join('\n')
+}
+
+/** 会话 → 已授权目录。同一个会话对象只授权一次，换会话重新来。 */
+const GRANTED_ROOTS = new WeakMap()
+
+/**
+ * 把 todo 范围里的目录加成这个会话的可写根。
+ * 只按目录授权，文件条目授权父目录；目录已不存在就跳过，不阻断提示词。
+ * @param {import('@deepseek-ai/cordis').Context} ctx - host context。
+ * @param {{id: string}} session - 活着的会话。
+ * @param {string[]} scope - 绝对路径列表。
+ */
+export function grantScope(ctx, session, scope) {
+  if (session === undefined || session === null) return
+  const policy = ctx.get('sandboxPolicy')
+  if (policy === undefined || typeof policy.registerWritableRoot !== 'function') return
+  let granted = GRANTED_ROOTS.get(session)
+  if (granted === undefined) {
+    granted = new Set()
+    GRANTED_ROOTS.set(session, granted)
+  }
+  for (const entry of scope) {
+    try {
+      const resolved = realpathSync.native(entry)
+      const target = statSync(resolved).isDirectory() ? resolved : dirname(resolved)
+      if (granted.has(target)) continue
+      policy.registerWritableRoot(session, target)
+      granted.add(target)
+    } catch {
+      // 路径不存在、没权限：跳过这一条
+    }
+  }
 }
 
 /** 写 JSON 响应；socket 已断开时吞掉。 */
@@ -458,17 +635,22 @@ async function handlePlan(ctx, req, res, config) {
   if (body === undefined) return
   const target = resolveTarget(ctx, res, body.sessionId)
   if (target === undefined) return
-  const before = await readStatusFile(target.cwd, config, target.session.id)
+  const todo = await findTodoBySession(config, target.session.id)
+  const before = todo !== undefined
+    ? todo
+    : (await readStatusFile(target.cwd, config, target.session.id)).status
   try {
-    const { status, transcript } = await generateStatus(ctx, target.agent, target.session, target.cwd, before.status, config)
+    const { status, transcript } = await generateStatus(ctx, target.agent, target.session, target.cwd, before, config)
     send(res, 200, {
       ok: true,
       status,
-      previous: before.status ?? null,
+      previous: before ?? null,
       sourceChars: transcript.length,
-      workspaceId: workspaceIdFor(ctx, target.cwd),
+      workspaceId: todo === undefined ? workspaceIdFor(ctx, target.cwd) : undefined,
       cwd: target.cwd,
-      title: sessionTitleOf(ctx, target.session),
+      title: todo !== undefined ? todo.title : sessionTitleOf(ctx, target.session),
+      todoId: todo?.id ?? null,
+      todoCwd: todo?.cwd ?? null,
     })
   } catch (error) {
     if (error?.code === 'tidy/no-model' || error?.code === 'tidy/empty' || error?.code === 'tidy/timeout') {
@@ -491,7 +673,6 @@ async function handleCommit(ctx, req, res, config) {
     send(res, 400, { code: 'tidy/invalid-status', error: error instanceof Error ? error.message : 'invalid status' })
     return
   }
-  status.project = status.project || basename(target.cwd)
   status.updatedAt = new Date().toISOString()
   // 没有新会话就没有继承，这种 commit 不接受：宁可整次失败，也不写一份接不上的状态。
   const newSessionId = body.newSessionId
@@ -503,6 +684,44 @@ async function handleCommit(ctx, req, res, config) {
     send(res, 400, { code: 'tidy/invalid-session', error: 'newSessionId must differ from the source session' })
     return
   }
+  const requestedTodo = typeof body.todoId === 'string' && body.todoId !== ''
+  const todo = requestedTodo
+    ? await readTodo(config, body.todoId)
+    : await findTodoBySession(config, target.session.id)
+  if (requestedTodo && todo === undefined) {
+    send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
+    return
+  }
+  if (todo !== undefined) {
+    if (todo.sessionId !== target.session.id) {
+      send(res, 409, { code: 'todo/session-mismatch', error: '这条待办当前不属于这个会话' })
+      return
+    }
+    try {
+      const next = normalizeTodo({
+        ...todo,
+        ...status,
+        id: todo.id,
+        title: todo.title,
+        cwd: todo.cwd,
+        sessionId: newSessionId,
+        status: 'open',
+        // 项目名是身份，模型漏掉就沿用旧的，不让一次空输出把它清空。
+        project: status.project || todo.project || todo.title,
+        // 用户或模型没给 scope 就沿用旧范围，不能因为一次空输出把授权清掉。
+        scope: status.scope.length > 0 ? status.scope : todo.scope,
+        updatedAt: new Date().toISOString(),
+      })
+      const absolute = await writeJson(todoPath(config, todo.id), next)
+      const live = liveSession(ctx, newSessionId)
+      if (live !== undefined) grantScope(ctx, live, next.scope)
+      send(res, 200, { ok: true, status: next, path: absolute, title: todo.title, todoId: todo.id })
+    } catch (error) {
+      send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })
+    }
+    return
+  }
+  status.project = status.project || basename(target.cwd)
   try {
     const absolute = await writeStatusFile(target.cwd, config, target.session.id, status, newSessionId)
     send(res, 200, { ok: true, status, path: absolute, title: sessionTitleOf(ctx, target.session) })
@@ -516,6 +735,17 @@ async function handleRead(ctx, req, res, config) {
   if (body === undefined) return
   const target = resolveTarget(ctx, res, body.sessionId)
   if (target === undefined) return
+  const todo = await findTodoBySession(config, target.session.id)
+  if (todo !== undefined) {
+    send(res, 200, {
+      ok: true,
+      status: todo,
+      raw: JSON.stringify(todo, null, 2),
+      path: todoPath(config, todo.id),
+      todoId: todo.id,
+    })
+    return
+  }
   const { status, raw } = await readStatusFile(target.cwd, config, target.session.id)
   send(res, 200, {
     ok: true,
@@ -523,6 +753,120 @@ async function handleRead(ctx, req, res, config) {
     raw,
     path: statusAbsolutePath(target.cwd, config, target.session.id),
   })
+}
+
+/** todo 的 id 只用来寻址文件，时间戳加随机后缀足够避免撞车。 */
+function newTodoId() {
+  return 'todo-' + Date.now().toString(36) + '-' + randomBytes(4).toString('hex')
+}
+
+async function handleTodoList(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  send(res, 200, { ok: true, todos: await listTodos(config) })
+}
+
+async function handleTodoPrepare(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const id = newTodoId()
+  const cwd = todoWorkDir(config, id)
+  try {
+    await mkdir(cwd, { recursive: true })
+  } catch (error) {
+    send(res, 500, { code: 'todo/prepare-failed', error: error instanceof Error ? error.message : String(error) })
+    return
+  }
+  send(res, 200, { ok: true, id, cwd })
+}
+
+async function handleTodoCreate(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const id = typeof body.id === 'string' ? body.id.trim() : ''
+  if (!TODO_ID.test(id)) {
+    send(res, 400, { code: 'todo/invalid-id', error: 'invalid todo id' })
+    return
+  }
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+  if (!SESSION_ID.test(sessionId)) {
+    send(res, 400, { code: 'todo/invalid-session', error: 'invalid sessionId' })
+    return
+  }
+  if (await readTodo(config, id) !== undefined) {
+    send(res, 409, { code: 'todo/exists', error: '待办已存在' })
+    return
+  }
+  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : ''
+  const cwd = todoWorkDir(config, id)
+  const now = new Date().toISOString()
+  const todo = normalizeTodo({
+    id,
+    title: title === '' ? '未命名待办' : title,
+    status: 'open',
+    sessionId,
+    cwd,
+    scope: body.scope,
+    project: title,
+    createdAt: now,
+    updatedAt: now,
+  })
+  todo.project = todo.project || todo.title
+  try {
+    await mkdir(cwd, { recursive: true })
+    await writeJson(todoPath(config, id), todo)
+    send(res, 200, { ok: true, todo })
+  } catch (error) {
+    send(res, 500, { code: 'todo/create-failed', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+async function handleTodoClose(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const todo = await readTodo(config, typeof body.todoId === 'string' ? body.todoId : '')
+  if (todo === undefined) {
+    send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
+    return
+  }
+  const now = new Date().toISOString()
+  const next = normalizeTodo({ ...todo, status: 'done', closedAt: now, updatedAt: now })
+  try {
+    await writeJson(todoPath(config, todo.id), next)
+    send(res, 200, { ok: true, todo: next })
+  } catch (error) {
+    send(res, 500, { code: 'todo/close-failed', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/** 会话没了但待办还在：重新建一条会话再绑回来，范围跟着走。 */
+async function handleTodoBind(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const todo = await readTodo(config, typeof body.todoId === 'string' ? body.todoId : '')
+  if (todo === undefined) {
+    send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
+    return
+  }
+  const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : ''
+  if (!SESSION_ID.test(sessionId)) {
+    send(res, 400, { code: 'todo/invalid-session', error: 'invalid sessionId' })
+    return
+  }
+  const next = normalizeTodo({
+    ...todo,
+    sessionId,
+    cwd: todoWorkDir(config, todo.id),
+    updatedAt: new Date().toISOString(),
+  })
+  try {
+    await writeJson(todoPath(config, todo.id), next)
+    const live = liveSession(ctx, sessionId)
+    if (live !== undefined) grantScope(ctx, live, next.scope)
+    send(res, 200, { ok: true, todo: next })
+  } catch (error) {
+    send(res, 500, { code: 'todo/bind-failed', error: error instanceof Error ? error.message : String(error) })
+  }
 }
 
 /** 挂状态提示词节和三个路由。 */
@@ -536,8 +880,18 @@ export function installStatus(ctx, config) {
         interpolate: false,
         text: (context) => {
           const session = context?.agent?.session
+          if (session?.id === undefined) return ''
+          const todo = findTodoBySessionSync(resolved, session.id)
+          if (todo !== undefined) {
+            try {
+              grantScope(ctx, session, todo.scope)
+            } catch {
+              // 授权失败不挡提示词，模型照常知道范围
+            }
+            return renderTodoPrompt(todo)
+          }
           const cwd = cwdOf(ctx, session)
-          if (cwd === undefined || session?.id === undefined) return ''
+          if (cwd === undefined || !isAbsolute(cwd)) return ''
           return renderStatusPrompt(readStatusFileSync(cwd, resolved, session.id))
         },
       })
@@ -549,6 +903,11 @@ export function installStatus(ctx, config) {
     [PLAN_ROUTE, handlePlan],
     [COMMIT_ROUTE, handleCommit],
     [READ_ROUTE, handleRead],
+    [TODO_LIST_ROUTE, handleTodoList],
+    [TODO_PREPARE_ROUTE, handleTodoPrepare],
+    [TODO_CREATE_ROUTE, handleTodoCreate],
+    [TODO_CLOSE_ROUTE, handleTodoClose],
+    [TODO_BIND_ROUTE, handleTodoBind],
   ]
   for (const [path, handler] of routes) {
     ctx.effect(() => webServer.register({

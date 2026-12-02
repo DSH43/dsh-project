@@ -113,6 +113,38 @@ window.__ModuleLoader__.load({
         diffFirst: '这是第一次整理，没有比较对象。',
         diffNone: '和上次一样。',
         diffFromSeed: '上次的状态来自上一个会话的种子。',
+        statusScope: '工作范围',
+        todoMode: '待办',
+        todoModeHint: '在侧栏列出待办，每条待办是一个可以持续整理的会话',
+        todoNew: '新建',
+        todoNewTitle: '新建待办',
+        todoTitleLabel: '标题',
+        todoTitlePlaceholder: '这件待办要做成什么',
+        todoScopeLabel: '工作范围',
+        todoScopePlaceholder: '一行一个绝对路径，文件或目录都行（可选）',
+        todoScopeHint: '写权限按目录授权；文件按父目录算。',
+        todoCreate: '创建并打开',
+        todoCreating: '创建中…',
+        todoCreateFailed: '创建待办失败：{message}',
+        todoEmpty: '还没有待办。',
+        todoEmptyHint: '新建一条，它自带一个会话，之后可以反复整理。',
+        todoRefresh: '刷新',
+        todoLoadFailed: '读取待办失败：{message}',
+        todoTidy: '整理',
+        todoClose: '关闭',
+        todoCloseTitle: '关闭待办',
+        todoCloseConfirm: '关闭「{title}」？当前会话会被删除，不能撤销。',
+        todoCloseFailed: '关闭失败：{message}',
+        todoSessionMissing: '会话不存在',
+        todoSessionMissingHint: '这条待办的会话已经被删掉，可以重开一条。',
+        todoReopen: '重开',
+        todoReopenFailed: '重开失败：{message}',
+        todoUpdated: '更新于 {time}',
+        todoDone: '已完成',
+        todoDoneCount: '已完成 {n}',
+        todoNoScope: '未设范围',
+        todoScopeCount: '{n} 个路径',
+        todoCancel: '取消',
 
       },
       en: {
@@ -205,6 +237,38 @@ window.__ModuleLoader__.load({
         diffFirst: 'First tidy for this session; nothing to compare.',
         diffNone: 'No changes.',
         diffFromSeed: 'The previous status is the seed left by the previous session.',
+        statusScope: 'Scope',
+        todoMode: 'Todos',
+        todoModeHint: 'List todos in the sidebar; each todo is a session you can keep tidying',
+        todoNew: 'New',
+        todoNewTitle: 'New todo',
+        todoTitleLabel: 'Title',
+        todoTitlePlaceholder: 'What this todo should achieve',
+        todoScopeLabel: 'Scope',
+        todoScopePlaceholder: 'One absolute path per line, file or directory (optional)',
+        todoScopeHint: 'Write access is granted per directory; a file grants its parent.',
+        todoCreate: 'Create and open',
+        todoCreating: 'Creating…',
+        todoCreateFailed: 'Could not create the todo: {message}',
+        todoEmpty: 'No todos yet.',
+        todoEmptyHint: 'Create one; it gets its own session and can be tidied repeatedly.',
+        todoRefresh: 'Refresh',
+        todoLoadFailed: 'Could not load todos: {message}',
+        todoTidy: 'Tidy',
+        todoClose: 'Close',
+        todoCloseTitle: 'Close todo',
+        todoCloseConfirm: 'Close “{title}”? Its current session will be deleted; this cannot be undone.',
+        todoCloseFailed: 'Close failed: {message}',
+        todoSessionMissing: 'Session missing',
+        todoSessionMissingHint: 'The session for this todo was deleted. You can reopen one.',
+        todoReopen: 'Reopen',
+        todoReopenFailed: 'Reopen failed: {message}',
+        todoUpdated: 'Updated {time}',
+        todoDone: 'Done',
+        todoDoneCount: 'Done ({n})',
+        todoNoScope: 'No scope',
+        todoScopeCount: '{n} paths',
+        todoCancel: 'Cancel',
 
       },
     }
@@ -215,6 +279,8 @@ window.__ModuleLoader__.load({
     var ICON_EYE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.6 8s2.4-4.2 6.4-4.2S14.4 8 14.4 8s-2.4 4.2-6.4 4.2S1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/></svg>'
     var ICON_CLOSE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>'
     var ICON_SAVE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 2.8h8.2l2.2 2.2v8.2H2.8z"/><path d="M5.5 2.8v3.4h4.4V2.8"/><path d="M5.5 13.2V9.6h5v3.6"/></svg>'
+    var ICON_TODO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3" width="11.2" height="10" rx="2.2"/><path d="M5.2 6.2l1.2 1.2 2-2M5.2 10l1.2 1.2 2-2M10.2 6.6h1.4M10.2 10.4h1.4"/></svg>'
+    var ICON_ADD = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>'
 
     var CSS = [
       '/* ===== dsh-project ===== */',
@@ -279,6 +345,37 @@ window.__ModuleLoader__.load({
       '.dwc-status-list{margin:0;padding-left:16px}',
       '.dwc-status-list li{margin:1px 0}',
       '.dwc-status-meta{margin-top:10px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-todo-toggle{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 7px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dwc-todo-toggle.is-active{color:var(--dsw-alias-state-business-primary)}',
+      '@media (hover:hover){.dwc-todo-toggle:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-todo-count{flex:none;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}',
+      '.dwc-todo-browser{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;padding:6px 8px 12px;overflow:auto}',
+      '.dwc-todo-head{display:flex;align-items:center;gap:4px;flex:none;padding:2px 0 6px;min-width:0}',
+      '.dwc-todo-head-title{flex:1;min-width:0;margin:0;font-size:12px;line-height:18px;font-weight:600;color:var(--dsw-alias-label-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dwc-todo-list{display:flex;flex-direction:column;gap:2px;flex:none}',
+      '.dwc-todo-item{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:var(--dsw-radius-sm);min-width:0}',
+      '@media (hover:hover){.dwc-todo-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      '.dwc-todo-item-top{display:flex;align-items:center;gap:4px;min-width:0}',
+      '.dwc-todo-item-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary);background:none;border:none;padding:0;font-family:inherit;text-align:left;cursor:pointer}',
+      '.dwc-todo-item-state{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dwc-todo-item-state.is-missing{color:var(--dsw-alias-state-warn-label)}',
+      '.dwc-todo-item-meta{display:flex;gap:8px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
+      '.dwc-todo-acts{display:flex;align-items:center;gap:2px;flex:none}',
+      '.dwc-todo-act{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
+      '@media (hover:hover){.dwc-todo-act:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-todo-act:disabled{opacity:.45;cursor:not-allowed}',
+      '.dwc-todo-done{margin-top:8px;flex:none}',
+      '.dwc-todo-done-toggle{display:flex;align-items:center;gap:4px;width:100%;padding:4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;text-align:left;cursor:pointer}',
+      '@media (hover:hover){.dwc-todo-done-toggle:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      '.dwc-todo-done .dwc-todo-item-title{color:var(--dsw-alias-label-tertiary);text-decoration:line-through}',
+      '.dwc-todo-empty{display:flex;flex-direction:column;gap:4px;padding:18px 10px;color:var(--dsw-alias-label-tertiary);font-size:11.5px;line-height:17px;text-align:center}',
+      '.dwc-todo-error{display:flex;flex-direction:column;gap:8px;padding:12px 10px;color:var(--dsw-alias-state-error-primary);font-size:11.5px;line-height:17px}',
+      '.dwc-todo-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit}',
+      '.dwc-todo-field{display:flex;flex-direction:column;gap:4px}',
+      '.dwc-todo-label{font-size:11.5px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-todo-text{width:100%;box-sizing:border-box;padding:7px 9px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-sm);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:18px;outline:none}',
+      '.dwc-todo-text:focus{border-color:var(--dsw-static-deepseek-400,#679efe)}',
+      '.dwc-todo-history{display:flex;flex-direction:column;gap:8px}',
       '.dst-overlay{position:fixed;inset:0;z-index:2147483500;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}',
       '.dst-panel{width:min(640px,100%);max-height:min(80vh,760px);display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1,#1f1f1f);color:var(--dsw-alias-label-primary,#eaeaea);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);overflow:hidden}',
       '.dst-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
@@ -490,6 +587,191 @@ window.__ModuleLoader__.load({
         return panelSubscribe(function () { setState(PANEL_STATE) })
       }, [])
       return state[0]
+    }
+
+    var TODO_STATE = { mode: false, todos: [], loading: false, error: '', doneOpen: false }
+    var TODO_LISTENERS = new Set()
+    var TODO_MOUNT = { on: null, off: null }
+
+    function todoSet(patch) {
+      TODO_STATE = Object.assign({}, TODO_STATE, patch)
+      TODO_LISTENERS.forEach(function (listener) { listener() })
+    }
+
+    function todoSubscribe(listener) {
+      TODO_LISTENERS.add(listener)
+      return function () { TODO_LISTENERS.delete(listener) }
+    }
+
+    function useTodoState() {
+      var state = useState(TODO_STATE)
+      var setState = state[1]
+      useEffect(function () {
+        return todoSubscribe(function () { setState(TODO_STATE) })
+      }, [])
+      return state[0]
+    }
+
+    function todoRequest(path, body) {
+      return tidyRequest(basePath() + path, body)
+    }
+
+    function todoLoad() {
+      todoSet({ loading: true, error: '' })
+      return todoRequest('/todos/list', {}).then(function (result) {
+        if (result.ok) {
+          var todos = result.data && Array.isArray(result.data.todos) ? result.data.todos : []
+          todoSet({ loading: false, todos: todos })
+          return todos
+        }
+        todoSet({ loading: false, error: tidyMessage(result, fallbackT) })
+        return []
+      }).catch(function (error) {
+        todoSet({ loading: false, error: error instanceof Error ? error.message : String(error) })
+        return []
+      })
+    }
+
+    /** 开关待办模式：先换状态，再挂/卸侧栏浏览器，最后记住选择。 */
+    function todoModeSet(on) {
+      var next = Boolean(on)
+      if (TODO_STATE.mode === next) return
+      todoSet({ mode: next })
+      try {
+        if (next) {
+          if (typeof TODO_MOUNT.on === 'function') TODO_MOUNT.on()
+        } else if (typeof TODO_MOUNT.off === 'function') {
+          TODO_MOUNT.off()
+        }
+      } catch (error) {
+        console.warn('[dsh-project] todo mode mount failed', error)
+      }
+      try { window.localStorage.setItem('dsh-project:todo-mode', next ? '1' : '0') } catch { /* 隐私模式 */ }
+      if (next) void todoLoad()
+    }
+
+    function shortTime(value) {
+      var date = new Date(value)
+      if (isNaN(date.getTime())) return String(value || '')
+      var pad = function (n) { return n < 10 ? '0' + n : String(n) }
+      return (date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+    }
+
+    function TodoToggle(props) {
+      var state = useTodoState()
+      var t = props.t
+      var active = state.mode
+      var count = 0
+      for (var i = 0; i < state.todos.length; i++) {
+        if (state.todos[i].status !== 'done') count++
+      }
+      return h('button', {
+        type: 'button',
+        className: 'dwc-todo-toggle' + (active ? ' is-active' : ''),
+        title: t('todoModeHint'),
+        'aria-pressed': active ? 'true' : 'false',
+        onClick: function () { todoModeSet(!active) },
+      },
+      Icon(ICON_TODO),
+      props.wide === false ? null : h('span', { className: 'dwc-name' }, t('todoMode')),
+      count > 0 ? h('span', { className: 'dwc-todo-count' }, String(count)) : null)
+    }
+
+    function todoRow(todo, t, listed, services, refresh, done) {
+      var hasSession = typeof listed === 'function' && listed(todo.sessionId)
+      var title = todo.title || '未命名待办'
+      var stateText = done ? '' : (todo.state || todo.goal || '')
+      var meta = []
+      if (Array.isArray(todo.scope) && todo.scope.length > 0) meta.push(t('todoScopeCount', { n: todo.scope.length }))
+      else meta.push(t('todoNoScope'))
+      if (todo.updatedAt) meta.push(t('todoUpdated', { time: shortTime(todo.updatedAt) }))
+      var openSession = function () {
+        if (!hasSession) return
+        var live = typeof services === 'function' ? services() : {}
+        try {
+          if (live.navigation && typeof live.navigation.openSession === 'function') live.navigation.openSession(todo.sessionId)
+        } catch (error) {
+          console.warn('[dsh-project] todo open failed', error)
+        }
+      }
+      return h('div', { className: 'dwc-todo-item', key: todo.id },
+        h('div', { className: 'dwc-todo-item-top' },
+          h('button', { type: 'button', className: 'dwc-todo-item-title', title: title, onClick: openSession }, title),
+          done ? null : h('div', { className: 'dwc-todo-acts' },
+            hasSession ? h('button', {
+              type: 'button',
+              className: 'dwc-todo-act',
+              onClick: function (event) { event.stopPropagation(); runTodoTidy(todo, t, refresh, services) },
+            }, t('todoTidy')) : null,
+            h('button', {
+              type: 'button',
+              className: 'dwc-todo-act',
+              onClick: function (event) { event.stopPropagation(); todoCloseDialog(todo, t, services, refresh) },
+            }, t('todoClose')))),
+        stateText !== '' ? h('div', { className: 'dwc-todo-item-state' }, stateText) : null,
+        !done && !hasSession ? h('div', { className: 'dwc-todo-item-state is-missing' },
+          t('todoSessionMissing'),
+          h('button', {
+            type: 'button',
+            className: 'dwc-todo-act',
+            onClick: function (event) { event.stopPropagation(); todoReopen(todo, t, services, refresh) },
+          }, t('todoReopen'))) : null,
+        h('div', { className: 'dwc-todo-item-meta' },
+          meta.map(function (text) { return h('span', { key: text }, text) })))
+    }
+
+    function TodoBrowser(props) {
+      var state = useTodoState()
+      var t = props.t
+      var services = props.services
+      var readSessions = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return '' }
+      var joined = readSessions(function (snapshot) {
+        return snapshot !== undefined && Array.isArray(snapshot.ids) ? snapshot.ids.join('|') : ''
+      }) || ''
+      var listed = function (id) {
+        return id !== undefined && id !== null && ('|' + joined + '|').indexOf('|' + String(id) + '|') >= 0
+      }
+      useEffect(function () { void todoLoad() }, [])
+      if (props.wide === false) {
+        var count = 0
+        for (var n = 0; n < state.todos.length; n++) {
+          if (state.todos[n].status !== 'done') count++
+        }
+        return h('button', {
+          type: 'button',
+          className: 'dwc-todo-rail',
+          title: t('todoModeHint'),
+          onClick: function () { if (typeof props.expandSidebar === 'function') props.expandSidebar() },
+        }, Icon(ICON_TODO), count > 0 ? h('span', { className: 'dwc-todo-count' }, String(count)) : null)
+      }
+      var open = []
+      var done = []
+      for (var i = 0; i < state.todos.length; i++) {
+        if (state.todos[i].status === 'done') done.push(state.todos[i])
+        else open.push(state.todos[i])
+      }
+      var refresh = function () { void todoLoad() }
+      return h('div', { className: 'dwc-todo-browser' },
+        h('div', { className: 'dwc-todo-head' },
+          h('h2', { className: 'dwc-todo-head-title' }, t('todoMode')),
+          h('button', { type: 'button', className: 'dwc-todo-act', title: t('todoRefresh'), onClick: refresh }, Icon(ICON_REFRESH)),
+          h('button', { type: 'button', className: 'dwc-todo-act', title: t('todoNewTitle'), onClick: function () { todoCreateDialog(t, services, refresh) } }, Icon(ICON_ADD), t('todoNew'))),
+        state.error !== '' ? h('div', { className: 'dwc-todo-error' },
+          state.error,
+          h('button', { type: 'button', className: 'dwc-todo-act', onClick: refresh }, t('todoRetry'))) : null,
+        open.length === 0 && !state.loading ? h('div', { className: 'dwc-todo-empty' },
+          h('div', null, t('todoEmpty')),
+          h('div', null, t('todoEmptyHint'))) : null,
+        h('div', { className: 'dwc-todo-list' }, open.map(function (todo) {
+          return todoRow(todo, t, listed, services, refresh, false)
+        })),
+        done.length > 0 ? h('div', { className: 'dwc-todo-done' },
+          h('button', { type: 'button', className: 'dwc-todo-done-toggle', onClick: function () { todoSet({ doneOpen: !TODO_STATE.doneOpen }) } }, t('todoDoneCount', { n: done.length })),
+          TODO_STATE.doneOpen ? h('div', { className: 'dwc-todo-list' }, done.map(function (todo) {
+            return todoRow(todo, t, listed, services, refresh, true)
+          })) : null) : null)
     }
 
     function TriggerButton(props) {
@@ -1158,6 +1440,189 @@ window.__ModuleLoader__.load({
       return { body: body, foot: foot, close: close, isClosed: function () { return closed } }
     }
 
+    /** 待办弹框的公共壳：标题、正文、底栏、Esc 关闭。 */
+    function todoDialogShell(t, title) {
+      var overlay = tidyEl('div', 'dst-overlay')
+      var panel = tidyEl('div', 'dst-panel')
+      var head = tidyEl('div', 'dst-head')
+      head.appendChild(tidyEl('div', 'dst-title', title))
+      var body = tidyEl('div', 'dst-body')
+      var foot = tidyEl('div', 'dst-foot')
+      panel.appendChild(head)
+      panel.appendChild(body)
+      panel.appendChild(foot)
+      overlay.appendChild(panel)
+      document.body.appendChild(overlay)
+      var closed = false
+      function close() {
+        if (closed) return
+        closed = true
+        window.removeEventListener('keydown', onKey, true)
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+      }
+      function onKey(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }
+      window.addEventListener('keydown', onKey, true)
+      return { body: body, foot: foot, close: close, isClosed: function () { return closed } }
+    }
+
+    function todoCreateDialog(t, services, refresh) {
+      var ui = todoDialogShell(t, t('todoNewTitle'))
+      var titleField = tidyEl('label', 'dwc-todo-field')
+      titleField.appendChild(tidyEl('span', 'dwc-todo-label', t('todoTitleLabel')))
+      var titleInput = document.createElement('input')
+      titleInput.className = 'dwc-todo-text'
+      titleInput.placeholder = t('todoTitlePlaceholder')
+      titleField.appendChild(titleInput)
+      ui.body.appendChild(titleField)
+
+      var scopeField = tidyEl('label', 'dwc-todo-field')
+      scopeField.appendChild(tidyEl('span', 'dwc-todo-label', t('todoScopeLabel')))
+      var scopeInput = document.createElement('textarea')
+      scopeInput.className = 'dwc-todo-text'
+      scopeInput.rows = 4
+      scopeInput.placeholder = t('todoScopePlaceholder')
+      scopeField.appendChild(scopeInput)
+      scopeField.appendChild(tidyEl('div', 'dst-note', t('todoScopeHint')))
+      ui.body.appendChild(scopeField)
+
+      var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', ui.close)
+      var confirm = tidyEl('button', 'dst-btn', t('todoCreate'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+
+      titleInput.focus()
+      titleInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          submit()
+        }
+      })
+      confirm.addEventListener('click', submit)
+
+      function submit() {
+        if (confirm.disabled) return
+        var title = titleInput.value.trim()
+        if (title === '') {
+          titleInput.focus()
+          return
+        }
+        var scope = scopeInput.value.split(/\r?\n/).map(function (line) {
+          return line.trim()
+        }).filter(function (line) {
+          return line !== ''
+        })
+        var live = typeof services === 'function' ? services() : {}
+        var sessions = live.sessions
+        if (!sessions || typeof sessions.create !== 'function') {
+          window.alert(t('tidyNoWorkspace'))
+          return
+        }
+        confirm.disabled = true
+        confirm.textContent = t('todoCreating')
+        todoRequest('/todos/prepare', {}).then(function (prepared) {
+          if (!prepared.ok) throw new Error(tidyMessage(prepared, t))
+          var data = prepared.data || {}
+          return Promise.resolve(sessions.create({ cwd: data.cwd })).then(function (sessionId) {
+            return todoRequest('/todos/create', {
+              id: data.id,
+              title: title,
+              scope: scope,
+              sessionId: sessionId,
+            }).then(function (created) {
+              if (!created.ok) {
+                tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
+                throw new Error(tidyMessage(created, t))
+              }
+              ui.close()
+              void todoLoad()
+              return tidyListSession(sessions, sessionId).then(function () {
+                try {
+                  if (live.navigation && typeof live.navigation.openSession === 'function') live.navigation.openSession(sessionId)
+                } catch (error) {
+                  console.warn('[dsh-project] todo open failed', error)
+                }
+              })
+            })
+          })
+        }).catch(function (error) {
+          confirm.disabled = false
+          confirm.textContent = t('todoCreate')
+          window.alert(t('todoCreateFailed', { message: tidyErrorText(error, t) }))
+        })
+      }
+    }
+
+    function todoCloseDialog(todo, t, services, refresh) {
+      var ui = todoDialogShell(t, t('todoCloseTitle'))
+      ui.body.appendChild(tidyEl('div', 'dst-note', t('todoCloseConfirm', { title: todo.title || '未命名待办' })))
+      var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', ui.close)
+      var confirm = tidyEl('button', 'dst-btn', t('todoClose'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+      confirm.addEventListener('click', function () {
+        if (confirm.disabled) return
+        confirm.disabled = true
+        todoRequest('/todos/close', { todoId: todo.id }).then(function (result) {
+          if (!result.ok) throw new Error(tidyMessage(result, t))
+          ui.close()
+          void todoLoad()
+          // 先关待办再删会话：删失败只留一条孤儿会话，不会出现指向死会话的待办。
+          if (typeof todo.sessionId === 'string' && todo.sessionId !== '') {
+            setTimeout(function () {
+              tidyDeleteOld(todo.sessionId, 0, t, function () { void todoLoad() })
+            }, 200)
+          }
+        }).catch(function (error) {
+          confirm.disabled = false
+          window.alert(t('todoCloseFailed', { message: tidyErrorText(error, t) }))
+        })
+      })
+    }
+
+    /** 会话被外部删掉后，用待办自己的草稿目录重开一条并绑回去。 */
+    function todoReopen(todo, t, services, refresh) {
+      var live = typeof services === 'function' ? services() : {}
+      var sessions = live.sessions
+      var cwd = typeof todo.cwd === 'string' ? todo.cwd : ''
+      if (!sessions || typeof sessions.create !== 'function' || cwd === '') {
+        window.alert(t('todoReopenFailed', { message: t('todoSessionMissingHint') }))
+        return
+      }
+      Promise.resolve(sessions.create({ cwd: cwd })).then(function (sessionId) {
+        return todoRequest('/todos/bind', { todoId: todo.id, sessionId: sessionId }).then(function (result) {
+          if (!result.ok) {
+            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
+            throw new Error(tidyMessage(result, t))
+          }
+          void todoLoad()
+          return tidyListSession(sessions, sessionId).then(function () {
+            try {
+              if (live.navigation && typeof live.navigation.openSession === 'function') live.navigation.openSession(sessionId)
+            } catch (error) {
+              console.warn('[dsh-project] todo reopen open failed', error)
+            }
+          })
+        })
+      }).catch(function (error) {
+        window.alert(t('todoReopenFailed', { message: tidyErrorText(error, t) }))
+      })
+    }
+
     function tidyRender(status, t) {
       var body = tidyEl('div', 'dst-body')
       var lines = [
@@ -1176,6 +1641,7 @@ window.__ModuleLoader__.load({
         ['statusDoing', status.doing],
         ['statusTodo', status.todo],
         ['statusRules', status.rules],
+        ['statusScope', status.scope],
       ]
       lists.forEach(function (entry) {
         if (!entry[1] || entry[1].length === 0) return
@@ -1233,7 +1699,7 @@ window.__ModuleLoader__.load({
         if (before === after) return
         items.push(tidyEl('div', 'dst-diff-item', t(pair[0]) + '：' + (before || '（空）') + ' → ' + (after || '（空）')))
       })
-      ;[['statusDoing', 'doing'], ['statusTodo', 'todo'], ['statusRules', 'rules']].forEach(function (pair) {
+      ;[['statusDoing', 'doing'], ['statusTodo', 'todo'], ['statusRules', 'rules'], ['statusScope', 'scope']].forEach(function (pair) {
         var before = Array.isArray(previous[pair[1]]) ? previous[pair[1]] : []
         var after = Array.isArray(next[pair[1]]) ? next[pair[1]] : []
         after.forEach(function (entry) {
@@ -1409,92 +1875,140 @@ window.__ModuleLoader__.load({
         // 用户已经点空白/Esc 取消了：结果丢掉，别再弹预览。
         if (ui.isClosed()) return
         ui.close()
-        if (!result.ok) {
-          window.alert(t('tidyPlanFailed', { message: tidyMessage(result, t) }))
-          return
-        }
-        tidyPreview(result.data.status, result.data.previous, t, function (status, close) {
-          // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
-          // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
-          var live = typeof services === 'function' ? services() : {}
-          var sessions = live.sessions
-          var workspaceId = result.data.workspaceId !== undefined && result.data.workspaceId !== null
-            ? result.data.workspaceId
-            : tidyWorkspaceId(live.workspaces, sessionId)
-          var target = workspaceId !== undefined
-            ? { workspaceId: workspaceId }
-            : (typeof result.data.cwd === 'string' && result.data.cwd !== '' ? { cwd: result.data.cwd } : undefined)
-          if (!sessions || typeof sessions.create !== 'function' || target === undefined || workspaceId === undefined) {
-            close()
-            console.warn('[dsh-project] tidy inheritance unavailable', {
-              hasSessions: Boolean(sessions && typeof sessions.create === 'function'),
-              workspaceId: workspaceId,
-              planWorkspaceId: result.data.workspaceId,
-            })
-            window.alert(t('tidyNoWorkspace', {}))
-            return
-          }
-          // 标题和状态都继承不上就不算整理成功：建出来的新会话一律回滚。
-          var createdId
-          sessions.create(target).then(function (newId) {
-            createdId = newId
-            return tidyListSession(sessions, newId).then(function () {
-              return tidyRenameSession(sessions, newId, result.data.title)
-            })
-          }).then(function () {
-            commitAndSwitch(createdId)
-          }).catch(function (error) {
-            close()
-            console.warn('[dsh-project] tidy create failed', error)
-            if (typeof createdId === 'string' && createdId !== '') {
-              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
-            }
-            window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
-          })
-
-          function commitAndSwitch(newId) {
-            var payload = { sessionId: sessionId, newSessionId: newId, status: status }
-            tidyRequest('/plugins/dsh-project/status/commit', payload).then(function (committed) {
-              close()
-              if (!committed.ok) {
-                // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
-                tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
-                window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
-                return
-              }
-              // 状态已经同步写到新旧两条会话上，从这里起出错不能再删旧会话。
-              // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
-              tidyListSession(sessions, newId).then(function () {
-                try {
-                  if (workspace && typeof workspace.openSession === 'function') {
-                    workspace.openSession(newId)
-                  } else if (live.workspace && typeof live.workspace.openSession === 'function') {
-                    live.workspace.openSession(newId)
-                  } else {
-                    throw new Error('uiWorkspace.openSession unavailable')
-                  }
-                } catch (error) {
-                  console.warn('[dsh-project] tidy switch failed', error)
-                  if (typeof refresh === 'function') refresh()
-                  window.alert(t('tidySwitchFailed', { message: tidyErrorText(error, t) }))
-                  return
-                }
-                setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
-                // 切过去之后补一句接续说明，别留一条纯白板。
-                tidyHandoff(sessions, newId, status, t)
-              })
-            }).catch(function (error) {
-              close()
-              console.warn('[dsh-project] tidy commit failed', error)
-              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
-              window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
-            })
-          }
-        })
+        runTidyFromPlan(sessionId, result, workspace, t, refresh, services)
       }).catch(function (error) {
         ui.close()
         console.warn('[dsh-project] tidy plan failed', error)
         window.alert(t('tidyPlanFailed', { message: tidyErrorText(error, t) }))
+      })
+    }
+
+    /**
+     * 待办卡片上的整理：会话可能没在界面上打开，先用 using 把它拉活，
+     * 在同一次持有里跑 plan，避免撞上“会话不在当前进程里”。
+     */
+    function runTodoTidy(todo, t, refresh, services) {
+      var live = typeof services === 'function' ? services() : {}
+      var sessions = live.sessions
+      if (!sessions || typeof sessions.using !== 'function') {
+        window.alert(t('todoSessionMissingHint'))
+        return
+      }
+      var ui = tidyOpen(t)
+      Promise.resolve(sessions.using(todo.sessionId, { source: 'controllerOperation' }, function (reference) {
+        return Promise.resolve(reference.ready).then(function () {
+          return tidyRequest('/plugins/dsh-project/status/plan', { sessionId: todo.sessionId })
+        })
+      })).then(function (result) {
+        if (ui.isClosed()) return
+        ui.close()
+        runTidyFromPlan(todo.sessionId, result, null, t, refresh, services)
+      }).catch(function (error) {
+        ui.close()
+        console.warn('[dsh-project] todo tidy plan failed', error)
+        window.alert(t('tidyPlanFailed', { message: tidyErrorText(error, t) }))
+      })
+    }
+
+    /** plan 之后两套流程共用：待办换会话用草稿目录，普通会话用工作区。 */
+    function runTidyFromPlan(sessionId, result, workspace, t, refresh, services) {
+      if (!result.ok) {
+        window.alert(t('tidyPlanFailed', { message: tidyMessage(result, t) }))
+        return
+      }
+      tidyPreview(result.data.status, result.data.previous, t, function (status, close) {
+        // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
+        // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
+        var live = typeof services === 'function' ? services() : {}
+        var sessions = live.sessions
+        var todoId = typeof result.data.todoId === 'string' && result.data.todoId !== ''
+          ? result.data.todoId
+          : undefined
+        var todoCwd = typeof result.data.todoCwd === 'string' ? result.data.todoCwd : ''
+        var workspaceId = result.data.workspaceId !== undefined && result.data.workspaceId !== null
+          ? result.data.workspaceId
+          : tidyWorkspaceId(live.workspaces, sessionId)
+        var target
+        if (todoId !== undefined) {
+          target = todoCwd !== '' ? { cwd: todoCwd } : undefined
+        } else if (workspaceId !== undefined) {
+          target = { workspaceId: workspaceId }
+        } else if (typeof result.data.cwd === 'string' && result.data.cwd !== '') {
+          target = { cwd: result.data.cwd }
+        }
+        // 待办必须拿到自己的草稿目录；普通会话必须有工作区。缺一样就不建。
+        var creatable = sessions && typeof sessions.create === 'function' && target !== undefined
+          && (todoId !== undefined ? todoCwd !== '' : workspaceId !== undefined)
+        if (!creatable) {
+          close()
+          console.warn('[dsh-project] tidy inheritance unavailable', {
+            hasSessions: Boolean(sessions && typeof sessions.create === 'function'),
+            todoId: todoId,
+            workspaceId: workspaceId,
+            planWorkspaceId: result.data.workspaceId,
+          })
+          window.alert(t('tidyNoWorkspace', {}))
+          return
+        }
+        // 标题和状态都继承不上就不算整理成功：建出来的新会话一律回滚。
+        var createdId
+        sessions.create(target).then(function (newId) {
+          createdId = newId
+          return tidyListSession(sessions, newId).then(function () {
+            return tidyRenameSession(sessions, newId, result.data.title)
+          })
+        }).then(function () {
+          commitAndSwitch(createdId)
+        }).catch(function (error) {
+          close()
+          console.warn('[dsh-project] tidy create failed', error)
+          if (typeof createdId === 'string' && createdId !== '') {
+            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
+          }
+          window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
+        })
+
+        function commitAndSwitch(newId) {
+          var payload = { sessionId: sessionId, newSessionId: newId, status: status }
+          if (todoId !== undefined) payload.todoId = todoId
+          tidyRequest('/plugins/dsh-project/status/commit', payload).then(function (committed) {
+            close()
+            if (!committed.ok) {
+              // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
+              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+              window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
+              return
+            }
+            // 状态已经写成，从这里起出错不能再删旧会话。
+            // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
+            tidyListSession(sessions, newId).then(function () {
+              try {
+                if (workspace && typeof workspace.openSession === 'function') {
+                  workspace.openSession(newId)
+                } else if (live.navigation && typeof live.navigation.openSession === 'function') {
+                  live.navigation.openSession(newId)
+                } else if (live.workspace && typeof live.workspace.openSession === 'function') {
+                  live.workspace.openSession(newId)
+                } else {
+                  throw new Error('uiWorkspace.openSession unavailable')
+                }
+              } catch (error) {
+                console.warn('[dsh-project] tidy switch failed', error)
+                if (typeof refresh === 'function') refresh()
+                window.alert(t('tidySwitchFailed', { message: tidyErrorText(error, t) }))
+                return
+              }
+              setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
+              // 切过去之后补一句接续说明，别留一条纯白板。
+              tidyHandoff(sessions, newId, status, t)
+            })
+          }).catch(function (error) {
+            close()
+            console.warn('[dsh-project] tidy commit failed', error)
+            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+            window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
+          })
+        }
       })
     }
 
@@ -1540,6 +2054,52 @@ window.__ModuleLoader__.load({
           })
         }, 'dsh-project: panel overlay')
 
+        // 待办模式：侧栏底部一个开关；打开时顶掉工作区浏览器，关掉就恢复。
+        var todoBrowserDispose = null
+        function todoServices() {
+          return {
+            sessions: ctx.get('sessions'),
+            navigation: ctx.get('uiWorkspace'),
+            workspaces: ctx.get('workspaces'),
+          }
+        }
+        function mountTodoBrowser() {
+          if (todoBrowserDispose !== null) return
+          todoBrowserDispose = ctx.slots.inject('sidebar.workspaces', function () {
+            return ctx.slots.register({ name: 'sidebar.workspaces', locale: NS }, function (props) {
+              return h(TodoBrowser, Object.assign({}, props, { t: t, services: todoServices }))
+            })
+          })
+        }
+        function unmountTodoBrowser() {
+          if (todoBrowserDispose === null) return
+          todoBrowserDispose()
+          todoBrowserDispose = null
+        }
+        TODO_MOUNT.on = mountTodoBrowser
+        TODO_MOUNT.off = unmountTodoBrowser
+
+        ctx.effect(function () {
+          return ctx.slots.inject('sidebar.footer.action', function () {
+            return ctx.slots.register({
+              name: 'sidebar.footer.action',
+              id: 'project-todos',
+              order: 10,
+              label: function () { return t('todoMode') },
+              locale: NS,
+            }, function (props) {
+              return h(TodoToggle, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: todo toggle')
+
+        // 记住上次开着还是关着；刷新页面后模式不跳回工作区。
+        try {
+          if (window.localStorage.getItem('dsh-project:todo-mode') === '1') todoModeSet(true)
+        } catch {
+          // 隐私模式没有 localStorage
+        }
+
         // /tidy：客户端命令，自己控制换会话和删旧会话。
         if (typeof ctx.inject !== 'function') return
         ctx.inject(['commandUi', 'uiWorkspace'], function (scope) {
@@ -1560,7 +2120,7 @@ window.__ModuleLoader__.load({
                 kind: 'action',
                 run: function (session) {
                   runTidy(session, navigation, t, refresh, function () {
-                    return { sessions: scope.get('sessions'), workspaces: scope.get('workspaces') }
+                    return { sessions: scope.get('sessions'), workspaces: scope.get('workspaces'), navigation: navigation }
                   })
                 },
               },

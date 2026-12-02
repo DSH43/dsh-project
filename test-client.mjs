@@ -29,6 +29,11 @@ const checks = [
   ['closes without a confirm when nothing was typed', /function requestClose\(\) \{\s*if \(touched\)/],
   ['reloads without a confirm when nothing was typed', /function reload\(\) \{\s*if \(touched\)/],
   ['hides the unsaved badge until something was typed', /touched \? h\('span', \{ className: 'dwc-dirty' \}/],
+  ['adds a todo toggle beside the sidebar footer', /sidebar\.footer\.action/],
+  ['replaces the sidebar browser while todo mode is on', /slots\.inject\('sidebar\.workspaces'/],
+  ['reads the todo list route', /\/todos\/list/],
+  ['creates todos through the prepare and create routes', /\/todos\/prepare[\s\S]*\/todos\/create/],
+  ['tidy carries the todo id into commit', /payload\.todoId = todoId/],
 ]
 
 for (const [name, pattern] of checks) {
@@ -103,10 +108,11 @@ const fakeCtx = {
 }
 
 module.apply(fakeCtx)
-assert.deepEqual(injections, ['conversation.session.header.utilities', 'shell.overlay'])
-assert.equal(registrations.length, 2)
+assert.deepEqual(injections, ['conversation.session.header.utilities', 'shell.overlay', 'sidebar.footer.action'])
+assert.equal(registrations.length, 3)
 assert.equal(registrations[0].options.id, 'project')
 assert.equal(registrations[1].options.id, 'project')
+assert.equal(registrations[2].options.id, 'project-todos')
 assert.equal(typeof registrations[0].component, 'function')
 assert.equal(styleNodes.length, 1)
 console.log('ok   installs its stylesheet once at plugin load')

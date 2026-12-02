@@ -1,9 +1,11 @@
 # dsh-project bundle patch.
 #
-# 一个插件，管三件事：
+# 一个插件，管四件事：
 #   1. 工作区上下文（context.md）注入每个会话的系统提示词；
 #   2. 项目状态（status.json）注入，并提供生成/写入/读取三个路由；
-#   3. 客户端：会话头部的项目按钮 + 右侧面板（上下文 / 预览 / 状态）+ /tidy 命令。
+#   3. 客户端：会话头部的项目按钮 + 右侧面板（上下文 / 预览 / 状态）+ /tidy 命令；
+#   4. 待办模式：侧栏把工作区列表切成待办列表，每条待办是一个可反复 tidy 的会话，
+#      自带全局存放的 todo 记录和文件范围（范围目录注册成会话可写根）。
 #
 # 换会话和删旧会话在客户端做，删除走 dsh-session-delete 的 sessionPurge。
 - insert:
@@ -16,6 +18,8 @@
         maxChars: 12000
         # 相对会话 cwd，每个会话一份状态文件，继承由 commit 显式指定。
         statusDir: .dsh/status
+        # 待办存全局目录，必须是绝对路径；不配就用 ~/.dsh/dsh-project/todos。
+        # todoDir: /Users/you/.dsh/dsh-project/todos
         # 送去模型整理的对话字符上限。
         maxSourceChars: 160000
         # 整理时的模型输出上限。推理会占用输出额度，留足。

@@ -81,8 +81,13 @@ async function bench({ modelOutput = MODEL_OUTPUT, target } = {}) {
     }),
     logger: { warn() {}, error() {} },
   }
-  installStatus(ctx, { statusFile: '.dsh/status.json', maxSourceChars: 8000, maxTokens: 512 })
-  assert.equal(routes.length, 3, 'plan/commit/read 三条路由')
+  installStatus(ctx, {
+    statusDir: '.dsh/status',
+    todoDir: join(cwd, '.todos'),
+    maxSourceChars: 8000,
+    maxTokens: 512,
+  })
+  assert.equal(routes.length, 8, 'plan/commit/read 加 todo 五条路由')
   assert.equal(sections.length, 1, '一个系统提示词节')
   async function call(path, body, headers) {
     const route = routes.find(entry => entry.path === path)
@@ -200,6 +205,60 @@ async function exists(path) {
   const noModel = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
   assert.equal(noModel.status, 409)
   assert.equal(noModel.payload.code, 'tidy/no-model')
+  await b.cleanup()
+}
+
+// 4b. todo：建、列、plan 认 todo、commit 换会话、提示词带范围、关闭。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const prepared = await b.call('/plugins/dsh-project/todos/prepare', {})
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.payload))
+  const todoId = prepared.payload.id
+  assert.match(todoId, /^todo-/)
+  assert.equal(await exists(prepared.payload.cwd), true)
+
+  const scope = [join(b.cwd, 'plugin'), join(b.cwd, 'README.md')]
+  const created = await b.call('/plugins/dsh-project/todos/create', {
+    id: todoId, title: '加 todo 模式', sessionId: SESSION_ID, scope,
+  })
+  assert.equal(created.status, 200, JSON.stringify(created.payload))
+  assert.equal(created.payload.todo.title, '加 todo 模式')
+  assert.deepEqual(created.payload.todo.scope, scope)
+
+  const list = await b.call('/plugins/dsh-project/todos/list', {})
+  assert.equal(list.payload.todos.length, 1)
+
+  const plan = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(plan.status, 200, JSON.stringify(plan.payload))
+  assert.equal(plan.payload.todoId, todoId)
+  assert.equal(plan.payload.title, '加 todo 模式')
+  assert.deepEqual(plan.payload.status.scope, scope, '模型没给 scope 时沿用旧范围')
+
+  const planPrompt = b.prompts[0].messages[0].content[0].text
+  assert.match(planPrompt, /加 todo 模式/)
+  assert.match(planPrompt, /上一版状态/)
+
+  const committed = await b.call('/plugins/dsh-project/status/commit', {
+    sessionId: SESSION_ID,
+    newSessionId: 'session-todo-next',
+    todoId,
+    status: { goal: '把 todo 模式做出来', state: '写 host', scope: [join(b.cwd, 'src')] },
+  })
+  assert.equal(committed.status, 200, JSON.stringify(committed.payload))
+  assert.equal(committed.payload.status.sessionId, 'session-todo-next')
+  assert.deepEqual(committed.payload.status.scope, [join(b.cwd, 'src')])
+
+  const rendered = b.sections[0].text({ agent: { session: { id: 'session-todo-next' } } })
+  assert.match(rendered, /## 待办状态/)
+  assert.match(rendered, /待办：加 todo 模式/)
+  assert.match(rendered, /工作范围：/)
+  assert.match(rendered, /范围之外的文件不要碰/)
+
+  const closed = await b.call('/plugins/dsh-project/todos/close', { todoId })
+  assert.equal(closed.status, 200, JSON.stringify(closed.payload))
+  assert.equal(closed.payload.todo.status, 'done')
+  assert.notEqual(closed.payload.todo.closedAt, '')
+
   await b.cleanup()
 }
 

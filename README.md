@@ -6,6 +6,7 @@
 | --- | --- | --- | --- |
 | 上下文 | `<workspace>/.dsh/context.md` | 人 | 稳定背景：这是什么、要交付什么、边界在哪 |
 | 状态 | `<session cwd>/.dsh/status/<sessionId>.json` | `/tidy` | 动态进展：目标、当前、在做、待办、决策、规则、下一步 |
+| 待办 | `~/.dsh/dsh-project/todos/<id>.json` | 用户 + `/tidy` | 一个工作项：标题、状态、会话、文件范围 |
 | 动作 | — | 用户 | `/tidy` 整理当前会话，换到新会话，删旧会话 |
 
 状态严格按会话存，一条会话一份 `<sessionId>.json`。读不到就是没有，不回退到别的会话，
@@ -52,6 +53,27 @@
 `commit` 必须带新会话 id，没有继承就不写。删除调用 `dsh-session-delete` 的
 `sessionPurge`，本插件不碰会话日志。
 
+## 待办模式
+
+侧栏底部有个「待办」开关。打开后，工作区列表换成待办列表；关掉恢复原样，开关状态存在
+`localStorage`。
+
+每条待办是一个工作项，不绑工作目录。它自己带两样东西：
+
+- 一个草稿目录 `<todoDir>/<id>/work`，当会话 cwd，只作沙箱边界；
+- 一份文件范围，绝对路径数组，文件或目录都行。
+
+新建时填标题和范围（范围可以先空着），插件建一个会话绑上去。卡片上的「整理」走和
+`/tidy` 同一条流程：生成状态、换新会话、旧会话删掉，待办本身不变，范围跟着继承。模型
+整理时能补范围，预览里也可以手动改。
+
+会话活着时，范围里的每个目录通过 `ctx.sandboxPolicy.registerWritableRoot` 注册成会话的
+可写根。DSH 按目录授权，文件条目按父目录算。换会话、重启之后授权会丢，下次组装提示词
+或 commit 时补回来。
+
+「关闭」把待办标成 done，然后删掉当前会话。记录留在已完成里，可以展开看。会话被外部
+删掉时，卡片显示「会话不存在」，点「重开」用草稿目录再建一条并绑回去。
+
 ## 路由
 
 | 路由 | 作用 |
@@ -59,6 +81,11 @@
 | `POST /plugins/dsh-project/status/plan` | 读当前会话，调模型生成状态，不落盘 |
 | `POST /plugins/dsh-project/status/commit` | 校验并原子写入状态，同时写给新旧两条会话 |
 | `POST /plugins/dsh-project/status/read` | 读回当前状态，给面板用 |
+| `POST /plugins/dsh-project/todos/list` | 列出全部待办 |
+| `POST /plugins/dsh-project/todos/prepare` | 生成待办 id 和草稿目录 |
+| `POST /plugins/dsh-project/todos/create` | 建待办并绑定会话 |
+| `POST /plugins/dsh-project/todos/bind` | 会话丢了以后重新绑定 |
+| `POST /plugins/dsh-project/todos/close` | 标记完成 |
 | `GET/POST /plugins/dsh-project/context` | 读写上下文 |
 | `GET /plugins/dsh-project/preview` | 预览注入文本 |
 | `GET /plugins/dsh-project/open` | 用系统应用打开上下文文件 |
@@ -72,6 +99,7 @@
     file: .dsh/context.md        # 相对工作区根
     maxChars: 12000              # 上下文注入上限（字符）
     statusDir: .dsh/status       # 相对会话 cwd，一会话一份
+    todoDir: /Users/you/.dsh/dsh-project/todos  # 待办全局目录（绝对路径）
     maxSourceChars: 160000       # 送去模型整理的对话上限
     maxTokens: 8192              # 整理输出上限，推理占用输出额度，留足
     timeoutMs: 120000            # 模型调用超时，超时按失败处理，不写盘
