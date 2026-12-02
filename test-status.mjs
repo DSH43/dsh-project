@@ -1,0 +1,219 @@
+/** dsh-project host 半的单元测试：假 ctx + 假 HTTP + 假 LLM，验证生成、落盘、读回、提示词注入。 */
+
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+const { installStatus, parseStatusText, transcriptOf, normalizeStatus } = await import('./status.js')
+
+const SESSION_ID = 'session-tidy-1'
+
+function request(body, headers = {}) {
+  const text = JSON.stringify(body)
+  return {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-dsh-project': '1', ...headers },
+    async *[Symbol.asyncIterator]() { yield Buffer.from(text) },
+  }
+}
+
+function response() {
+  return {
+    status: 0,
+    payload: undefined,
+    writeHead(status) { this.status = status },
+    end(text) { this.payload = JSON.parse(text) },
+  }
+}
+
+const MODEL_OUTPUT = [
+  '好的，结果如下：',
+  '```json',
+  JSON.stringify({
+    goal: '把 mark2 的海外营销跑起来',
+    state: '落地页改版中',
+    doing: ['落地页配图', '定价页文案'],
+    todo: ['投放素材', '埋点'],
+    decisions: [{ text: '渠道只做 A', why: 'B 的转化太差' }, '保留邮件列表'],
+    rules: ['不碰生产环境'],
+    next: '等素材，先写定价页',
+    updatedAt: '2000-01-01T00:00:00.000Z',
+  }),
+  '```',
+].join('\n')
+
+async function bench({ modelOutput = MODEL_OUTPUT, target } = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), 'dsh-project-'))
+  const session = {
+    id: SESSION_ID,
+    header: { id: SESSION_ID, cwd },
+    deriveMessages: () => [
+      { role: 'user', content: [{ type: 'text', text: '目标是把 mark2 的海外营销跑起来' }] },
+      { role: 'assistant', content: [{ type: 'tool-call', id: 't1' }, { type: 'text', text: '先改落地页' }] },
+      { role: 'user', content: [{ type: 'text', text: '渠道 B 否掉，只做 A' }] },
+    ],
+    requestHeader: () => ({ config: target }),
+  }
+  const agent = { session, options: target ?? {} }
+  const prompts = []
+  const sections = []
+  const routes = []
+  const values = {
+    sessions: { get: (id) => (id === SESSION_ID ? session : undefined) },
+    agents: { get: (id) => (id === SESSION_ID ? agent : undefined) },
+    webServer: { register: (route) => { routes.push(route); return () => {} } },
+    llm: {
+      async *stream(options) {
+        prompts.push(options)
+        yield { type: 'block-start', index: 0, blockType: 'text' }
+        yield { type: 'text-delta', index: 0, text: modelOutput }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    },
+  }
+  const ctx = {
+    get: (name) => values[name],
+    effect: (setup) => { const dispose = setup(); return () => { if (typeof dispose === 'function') dispose() } },
+    inject: (deps, callback) => callback({
+      systemPrompt: { section: (definition) => { sections.push(definition) } },
+      get: (name) => values[name],
+    }),
+    logger: { warn() {}, error() {} },
+  }
+  installStatus(ctx, { statusFile: '.dsh/status.json', maxSourceChars: 8000, maxTokens: 512 })
+  assert.equal(routes.length, 3, 'plan/commit/read 三条路由')
+  assert.equal(sections.length, 1, '一个系统提示词节')
+  async function call(path, body, headers) {
+    const route = routes.find(entry => entry.path === path)
+    assert.notEqual(route, undefined, `缺少路由 ${path}`)
+    const res = response()
+    route.handler(request(body, headers), res)
+    for (let tick = 0; tick < 400 && res.payload === undefined; tick++) {
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    assert.notEqual(res.payload, undefined, `路由 ${path} 应在超时前写完响应`)
+    return res
+  }
+  return { cwd, session, prompts, sections, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
+}
+
+async function exists(path) {
+  try {
+    await stat(path)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// 1. plan：模型输出带围栏和废话也能解析，项目名回退到目录名，时间戳由服务端覆盖。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(res.payload.status.goal, '把 mark2 的海外营销跑起来')
+  assert.deepEqual(res.payload.status.doing, ['落地页配图', '定价页文案'])
+  assert.deepEqual(res.payload.status.decisions[0], { text: '渠道只做 A', why: 'B 的转化太差' })
+  assert.deepEqual(res.payload.status.decisions[1], { text: '保留邮件列表', why: '' })
+  assert.equal(res.payload.status.updatedAt.startsWith('2000-01-01'), false)
+  assert.equal(b.prompts.length, 1)
+  assert.equal(b.prompts[0].provider, 'p')
+  assert.match(b.prompts[0].messages[0].content[0].text, /用户: 渠道 B 否掉/)
+  assert.equal(await exists(join(b.cwd, '.dsh/status', SESSION_ID + '.json')), false, 'plan 不落盘')
+  await b.cleanup()
+}
+
+// 2. commit 落盘，read 读回，提示词节跟着出现。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const status = {
+    project: 'mark2',
+    goal: '把海外营销跑起来',
+    state: '落地页改版中',
+    doing: ['落地页配图'],
+    todo: ['投放素材'],
+    decisions: [{ text: '只做 A', why: '' }],
+    rules: ['不碰生产环境'],
+    next: '写定价页',
+  }
+  const committed = await b.call('/plugins/dsh-project/status/commit', { sessionId: SESSION_ID, newSessionId: 'session-tidy-next', status })
+  assert.equal(committed.status, 200, JSON.stringify(committed.payload))
+  const saved = JSON.parse(await readFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), 'utf8'))
+  assert.equal(saved.project, 'mark2')
+  assert.equal(saved.rules[0], '不碰生产环境')
+
+  const read = await b.call('/plugins/dsh-project/status/read', { sessionId: SESSION_ID })
+  assert.equal(read.status, 200)
+  assert.equal(read.payload.status.goal, '把海外营销跑起来')
+
+  const rendered = b.sections[0].text({ agent: { session: b.session } })
+  assert.match(rendered, /## 项目状态/)
+  assert.match(rendered, /目标：把海外营销跑起来/)
+  assert.match(rendered, /决策：只做 A/)
+  await b.cleanup()
+}
+
+// 2b. commit 带 newSessionId：新会话拿到同一份状态，别的会话读不到。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const status = {
+    project: 'mark2', goal: '把海外营销跑起来', state: '落地页改版中',
+    doing: [], todo: [], decisions: [], rules: [], next: '写定价页',
+  }
+  const res = await b.call('/plugins/dsh-project/status/commit', {
+    sessionId: SESSION_ID, newSessionId: 'session-tidy-next', status,
+  })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(await exists(join(b.cwd, '.dsh/status', 'session-tidy-next.json')), true)
+  assert.equal(await exists(join(b.cwd, '.dsh/status', 'seed.json')), false, '不再写种子')
+  const copy = JSON.parse(await readFile(join(b.cwd, '.dsh/status', 'session-tidy-next.json'), 'utf8'))
+  assert.equal(copy.goal, '把海外营销跑起来')
+  await b.cleanup()
+}
+
+// 2c. 不带 newSessionId 的 commit 被拒绝：没有继承就不写。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const res = await b.call('/plugins/dsh-project/status/commit', {
+    sessionId: SESSION_ID,
+    status: { project: 'x', goal: 'g', state: 's', doing: [], todo: [], decisions: [], rules: [], next: 'n' },
+  })
+  assert.equal(res.status, 400, JSON.stringify(res.payload))
+  assert.equal(res.payload.code, 'tidy/invalid-session')
+  assert.equal(await exists(join(b.cwd, '.dsh/status', SESSION_ID + '.json')), false)
+  await b.cleanup()
+}
+
+// 3. 没写过状态时，提示词节返回空串。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  assert.equal(b.sections[0].text({ agent: { session: b.session } }), '')
+  await b.cleanup()
+}
+
+// 4. 非法 id、跨站请求、缺模型路由都按约定拒绝。
+{
+  const b = await bench({ target: undefined })
+  assert.equal((await b.call('/plugins/dsh-project/status/plan', { sessionId: '../etc' })).status, 400)
+  assert.equal((await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID }, { 'sec-fetch-site': 'cross-site' })).status, 403)
+  const noModel = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(noModel.status, 409)
+  assert.equal(noModel.payload.code, 'tidy/no-model')
+  await b.cleanup()
+}
+
+// 5. 纯函数：JSON 提取、会话压缩截断、状态清洗。
+{
+  assert.deepEqual(parseStatusText('x {"a":1} y'), { a: 1 })
+  assert.throws(() => parseStatusText('no json'))
+  const long = 'a'.repeat(100) + '中'.repeat(100) + 'z'.repeat(100)
+  const session = { deriveMessages: () => [{ role: 'user', content: [{ type: 'text', text: long }] }] }
+  const clipped = transcriptOf(session, 120)
+  assert.ok(clipped.length < long.length)
+  assert.match(clipped, /中略/)
+  assert.deepEqual(normalizeStatus({ doing: ['a', '', 3], todo: 'x' }).doing, ['a'])
+  assert.throws(() => normalizeStatus([]))
+}
+
+console.log('dsh-project host: all checks passed')

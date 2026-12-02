@@ -1,0 +1,1562 @@
+/**
+ * dsh-project 客户端模块。
+ *
+ * 会话头部右侧 utility 行一个「工作区名」按钮，点开在右侧出现独立编辑面板
+ * （`shell.overlay` slot，固定位置，无遮罩、无动画），再点关闭。按钮常态用
+ * 主题蓝表示插件已启用；打开/关闭不再附加额外视觉状态。
+ *
+ * 数据走同源 HTTP（host.js 的 /plugins/dsh-project/*）。切会话时面板
+ * 只隐藏不卸载，草稿保留。
+ */
+
+window.__ModuleLoader__.load({
+  id: 'dsh-project',
+  factory: function (require) {
+    var React = require('react')
+    var h = React.createElement
+    var useState = React.useState
+    var useEffect = React.useEffect
+    var useRef = React.useRef
+
+    var NS = 'project'
+    var BASE_META = 'dsh-project-base'
+    var DEFAULT_BASE = '/plugins/dsh-project'
+
+    var STRINGS = {
+      zh: {
+        context: '上下文',
+        tabTitle: '上下文',
+        triggerTitle: '编辑 {name} 的项目',
+        title: '项目',
+        subtitle: '本工作区的项目背景与状态，注入这里每个会话的系统提示词。',
+        active: '已生效',
+        notSet: '未填写',
+        loading: '加载中…',
+        loadFailed: '加载失败：{message}',
+        hostNotReady: '读不到 Host 接口（{message}）。先刷新页面；仍然失败再重启 dsh web。',
+        emptyNotice: '这个工作区还没有上下文。模板已经放进编辑器，填好后保存即可生效。',
+        clearedNotice: '磁盘上的上下文没有有效内容，模板已经放进编辑器；保存后才会重新注入。',
+        edit: '编辑',
+        preview: '预览注入',
+        previewHint: '按已保存版本生成的提示词；编辑器的改动保存后才进入这里。',
+        previewEmpty: '还没有内容。保存后这里会显示实际注入的文本。',
+        previewFailed: '预览加载失败：{message}',
+        refresh: '刷新预览',
+        structure: '结构',
+        freeform: '自由格式',
+        structureHint: '点一节跳到对应位置。标题只是约定，内容可以自由写。',
+        filled: '已填写',
+        empty: '待填写',
+        save: '保存',
+        saving: '保存中…',
+        saved: '已保存，本工作区下一次提问就会带上新上下文。',
+        savedEmpty: '已保存。当前没有有效内容，本工作区不再注入上下文。',
+        saveFailed: '保存失败：{message}',
+        conflict: '磁盘上的上下文已被其他窗口或外部编辑器改过。你的修改还在编辑器里：可以覆盖磁盘版本，或加载磁盘版本放弃修改。',
+        overwrite: '覆盖磁盘版本',
+        overwriteConfirm: '保存会覆盖磁盘上更新的版本，且无法撤销。确定覆盖？',
+        conflictReload: '加载磁盘版本',
+        reload: '重新加载',
+        reloadConfirm: '放弃当前修改，重新加载磁盘版本？',
+        emptySaveConfirm: '整篇没有有效内容，保存后本工作区不再注入上下文。仍然保存？',
+        keepFilling: '继续填写',
+        saveAnyway: '仍然保存',
+        discard: '放弃修改',
+        keepEditing: '继续编辑',
+        open: '用系统应用打开',
+        openMissing: '保存一次之后才能在系统应用里打开。',
+        openFailed: '打开失败：{message}',
+        chars: '{n} 字',
+        updatedAt: '更新于 {time}',
+        dirty: '未保存',
+        editorLabel: '项目 Markdown',
+        noContent: '上下文为空。直接写，或点「重新加载」恢复模板。',
+        notRegistered: '这个目录没有注册成工作区，实际写入位置以上面显示的路径为准。',
+        close: '关闭',
+        closeConfirm: '有未保存的修改，确定关闭上下文面板？',
+        jump: '跳到这一节',
+        statusTab: '项目状态',
+        statusEmpty: '还没有整理过。在会话里输入 /tidy 生成。',
+        statusMissing: '状态接口不可用，确认 dsh-project 插件已经加载。',
+        statusFailed: '读取状态失败：{message}',
+        statusRefresh: '刷新状态',
+        statusGoal: '目标',
+        statusState: '当前',
+        statusDoing: '在做',
+        statusTodo: '待办',
+        statusDecisions: '决策',
+        statusRules: '规则',
+        statusNext: '下一步',
+        statusUpdated: '整理于 {time}',
+        tidyLabel: '整理',
+        tidyDescription: '把结论写成项目状态，换一个新会话接着干，旧会话删掉',
+        tidyTitle: '整理当前会话',
+        tidyLoading: '正在生成项目状态…',
+        tidyLoadingElapsed: '正在生成项目状态…已等待 {s} 秒',
+        tidyTimeout: '请求超时，没有收到 Host 的响应。',
+        tidyCreateFailed: '创建新会话失败：{message}',
+        tidyNoWorkspace: '找不到这条会话属于哪个目录，状态没写，旧会话也没动。',
+        tidySwitchFailed: '状态已经写进新会话，但没能自动切过去：{message}。新会话在侧栏，旧的还在。',
+        tidyCanceled: '没能创建新会话，已取消。旧会话和状态都没有改动。',
+        tidyEdit: '编辑 JSON',
+        tidyView: '退出编辑',
+        tidyCancel: '取消',
+        tidyConfirm: '整理并换会话',
+        tidyInvalidJson: 'JSON 解析失败：{message}',
+        tidyPlanFailed: '生成状态失败：{message}',
+        tidyCommitFailed: '写入状态失败：{message}',
+        tidyLeftover: '新会话已经开好，但旧会话没删掉：{message}。重启 dsh 后可以在侧栏手动删。',
+        tidyHandoff: '接着上一轮继续。项目状态已经同步到这条会话。现在待命：不要开始任何工作，也不要调用工具，等我下一步指示。',
+        tidyUnknown: '未知错误',
+        diffTitle: '与上次相比',
+        diffFirst: '这是第一次整理，没有比较对象。',
+        diffNone: '和上次一样。',
+        diffFromSeed: '上次的状态来自上一个会话的种子。',
+
+      },
+      en: {
+        context: 'Context',
+        tabTitle: 'Context',
+        triggerTitle: 'Edit the project for {name}',
+        title: 'Project',
+        subtitle: 'Project background and status for this workspace, injected into every session here.',
+        active: 'Active',
+        notSet: 'Not set',
+        loading: 'Loading…',
+        loadFailed: 'Load failed: {message}',
+        hostNotReady: 'Cannot reach the Host route ({message}). Refresh the page first; restart dsh web only if that fails.',
+        emptyNotice: 'This workspace has no context yet. The template is in the editor; fill it in and save to activate it.',
+        clearedNotice: 'The saved context has no effective content. The template is in the editor; save it to inject a context again.',
+        edit: 'Edit',
+        preview: 'Preview injection',
+        previewHint: 'The prompt generated from the saved version; edits reach it only after saving.',
+        previewEmpty: 'No content yet. The injected text appears here after you save.',
+        previewFailed: 'Preview failed: {message}',
+        refresh: 'Refresh preview',
+        structure: 'Structure',
+        freeform: 'free-form',
+        structureHint: 'Click a section to jump to it. Headings are a convention; the body is free-form.',
+        filled: 'Filled',
+        empty: 'Empty',
+        save: 'Save',
+        saving: 'Saving…',
+        saved: 'Saved. The next question in this workspace will use the new context.',
+        savedEmpty: 'Saved. There is no effective content, so this workspace no longer injects a context.',
+        saveFailed: 'Save failed: {message}',
+        conflict: 'The context changed on disk in another window or editor. Your edits are still here: overwrite the disk version or load it and discard your edits.',
+        overwrite: 'Overwrite disk version',
+        overwriteConfirm: 'Saving overwrites the newer disk version and cannot be undone. Overwrite?',
+        conflictReload: 'Load disk version',
+        reload: 'Reload',
+        reloadConfirm: 'Discard your edits and reload the disk version?',
+        emptySaveConfirm: 'There is no effective content; saving removes the context from this workspace. Save anyway?',
+        keepFilling: 'Keep filling',
+        saveAnyway: 'Save anyway',
+        discard: 'Discard',
+        keepEditing: 'Keep editing',
+        open: 'Open in system app',
+        openMissing: 'Save once before opening it in the system app.',
+        openFailed: 'Open failed: {message}',
+        chars: '{n} chars',
+        updatedAt: 'Updated {time}',
+        dirty: 'Unsaved',
+        editorLabel: 'Project context Markdown',
+        noContent: 'The context is empty. Start typing, or reload the template.',
+        notRegistered: 'This directory is not registered as a workspace; the path above is the actual target.',
+        close: 'Close',
+        closeConfirm: 'You have unsaved edits. Close the context panel anyway?',
+        jump: 'Jump to this section',
+        statusTab: 'Status',
+        statusEmpty: 'Nothing tidied yet. Run /tidy in the session.',
+        statusMissing: 'The status route is unavailable; confirm the dsh-project plugin loaded.',
+        statusFailed: 'Could not read status: {message}',
+        statusRefresh: 'Refresh status',
+        statusGoal: 'Goal',
+        statusState: 'State',
+        statusDoing: 'Doing',
+        statusTodo: 'To do',
+        statusDecisions: 'Decisions',
+        statusRules: 'Rules',
+        statusNext: 'Next',
+        statusUpdated: 'Tidied {time}',
+        tidyLabel: 'Tidy',
+        tidyDescription: 'Write the conclusions into project status, continue in a new session, delete the old one',
+        tidyTitle: 'Tidy this session',
+        tidyLoading: 'Generating project status…',
+        tidyLoadingElapsed: 'Generating project status… {s}s so far',
+        tidyTimeout: 'The request timed out without a response from the Host.',
+        tidyCreateFailed: 'Could not create the new session: {message}',
+        tidyNoWorkspace: 'Could not tell which directory this session belongs to. Nothing was written and the old session is untouched.',
+        tidySwitchFailed: 'Status is in the new session, but switching to it failed: {message}. The new session is in the sidebar; the old one is still here.',
+        tidyCanceled: 'Could not create the new session, so nothing changed. The old session and its status are untouched.',
+        tidyEdit: 'Edit JSON',
+        tidyView: 'Done editing',
+        tidyCancel: 'Cancel',
+        tidyConfirm: 'Tidy and switch',
+        tidyInvalidJson: 'Invalid JSON: {message}',
+        tidyPlanFailed: 'Could not generate status: {message}',
+        tidyCommitFailed: 'Could not write status: {message}',
+        tidyLeftover: 'The new session is ready, but the old one could not be deleted: {message}. Delete it from the sidebar after restarting dsh.',
+        tidyHandoff: 'Continuing from the previous session. Project status is already synced here. Stand by: do not start any work and do not call tools until I say what is next.',
+        tidyUnknown: 'unknown error',
+        diffTitle: 'Compared with last time',
+        diffFirst: 'First tidy for this session; nothing to compare.',
+        diffNone: 'No changes.',
+        diffFromSeed: 'The previous status is the seed left by the previous session.',
+
+      },
+    }
+
+    var ICON_CONTEXT = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.6"/><path d="M5.6 6.1h4.8M5.6 8.3h4.8M5.6 10.5h3"/></svg>'
+    var ICON_OPEN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M6.5 9.5l3.5-3.5M7 6h3v3"/></svg>'
+    var ICON_REFRESH = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v4h-4"/></svg>'
+    var ICON_EYE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.6 8s2.4-4.2 6.4-4.2S14.4 8 14.4 8s-2.4 4.2-6.4 4.2S1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/></svg>'
+    var ICON_CLOSE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>'
+    var ICON_SAVE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 2.8h8.2l2.2 2.2v8.2H2.8z"/><path d="M5.5 2.8v3.4h4.4V2.8"/><path d="M5.5 13.2V9.6h5v3.6"/></svg>'
+
+    var CSS = [
+      '/* ===== dsh-project ===== */',
+      '.dwc-trigger{display:inline-flex;align-items:center;gap:6px;height:28px;max-width:220px;overflow:hidden;box-sizing:border-box;padding:0 6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-state-business-primary,var(--dsw-static-deepseek-400,#679efe));font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dwc-trigger svg{display:block;width:14px;height:14px;flex:none}',
+      '.dwc-icon{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex:none;line-height:0}',
+      '.dwc-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;max-width:140px;line-height:18px}',
+      '.dwc-kind{flex:none;color:var(--dsw-alias-label-tertiary);font-size:11px}',
+      '@media (hover:hover){.dwc-trigger:hover{color:var(--dsw-alias-label-primary)}}',
+      '.dwc-trigger:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}',
+      '.dwc-panel{position:fixed;top:calc(var(--dsh-frame-top-clearance,0px) + 56px);right:0;bottom:0;z-index:1100;width:min(420px,100vw);box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:14px 16px 16px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);border-left:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:13px;line-height:20px;animation:none;transition:none;pointer-events:auto}',
+      '.dwc-panel-top{display:flex;align-items:flex-start;gap:8px;flex:none}',
+      '.dwc-head{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}',
+      '.dwc-title-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}',
+      '.dwc-ws{margin:0;font-size:15px;line-height:22px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dwc-chip{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:11px;line-height:16px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);flex:none}',
+      '.dwc-chip.is-active{color:var(--dsw-alias-state-success-primary)}',
+      '.dwc-sub{margin:0;font-size:11.5px;line-height:17px;color:var(--dsw-alias-label-tertiary);overflow-wrap:anywhere}',
+      '.dwc-path{margin:0;display:flex;gap:6px;align-items:center;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);min-width:0}',
+      '.dwc-path code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--dsw-alias-interactive-bg-hover);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '.dwc-toolbar{display:flex;align-items:center;gap:4px;flex:none;min-width:0;height:30px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
+      '.dwc-tab{height:30px;padding:0 2px;margin-right:16px;border:none;border-radius:0;background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dwc-tab.is-active{background:transparent;color:var(--dsw-alias-label-primary);box-shadow:inset 0 -2px 0 var(--dsw-alias-state-business-primary)}',
+      '@media (hover:hover){.dwc-tab:not(.is-active):hover{color:var(--dsw-alias-label-primary)}}',
+      '.dwc-spacer{flex:1}',
+      '.dwc-iconbtn{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;flex:none}',
+      '@media (hover:hover){.dwc-iconbtn:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-iconbtn:disabled{opacity:.4;cursor:not-allowed}',
+      '.dwc-iconbtn.is-active{color:var(--dsw-alias-state-business-primary)}',
+      '.dwc-structure{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;flex:none;margin-top:2px}',
+      '.dwc-section{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 2px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
+      '@media (hover:hover){.dwc-section:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-section-dot{flex:none;width:5px;height:5px;border-radius:50%;align-self:center;box-shadow:inset 0 0 0 1px var(--dsw-alias-label-tertiary)}',
+      '.dwc-section.is-filled{color:var(--dsw-alias-label-secondary)}',
+      '.dwc-section.is-filled .dwc-section-dot{background:var(--dsw-alias-state-success-primary);box-shadow:none}',
+      '.dwc-notice{flex:none;display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:var(--dsw-radius-md);background:var(--dsw-alias-interactive-bg-active);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:17px;overflow-wrap:anywhere}',
+      '.dwc-notice.is-error{color:var(--dsw-alias-state-error-primary)}',
+      '.dwc-notice.is-ok{color:var(--dsw-alias-state-success-primary)}',
+      '.dwc-notice.is-warn{color:var(--dsw-alias-state-warn-label)}',
+      '.dwc-notice button{flex:none;border:none;background:transparent;color:inherit;font:inherit;font-size:11.5px;text-decoration:underline;cursor:pointer;padding:0}',
+      '.dwc-editor{display:flex;flex:1;min-height:120px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);overflow:hidden;background:var(--dsw-alias-bg-layer-1)}',
+      '.dwc-editor:focus-within{border-color:var(--dsw-static-deepseek-400,#679efe)}',
+      '.dwc-input{flex:1;min-width:0;margin:0;padding:10px 12px;border:none;outline:none;resize:none;background:transparent;color:var(--dsw-alias-label-primary);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:20px;white-space:pre-wrap;overflow-wrap:break-word;overflow-y:auto;tab-size:2;caret-color:var(--dsw-static-deepseek-500,#4176e6)}',
+      '.dwc-input::placeholder{color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-preview{display:block;flex:1;min-height:120px;margin:0;padding:10px 12px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:11px;line-height:17px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary)}',
+      '.dwc-preview.is-empty{display:flex;align-items:center;justify-content:center;color:var(--dsw-alias-label-tertiary);font-family:inherit;font-size:12px;text-align:center;padding:20px}',
+      '.dwc-preview.is-error{color:var(--dsw-alias-state-error-primary);font-family:inherit;font-size:12px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}',
+      '.dwc-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:none}',
+      '.dwc-meta{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
+      '.dwc-dirty{font-size:11px;line-height:16px;color:var(--dsw-alias-state-warn-label)}',
+      '.dwc-btn{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:28px;padding:0 10px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dwc-btn:disabled{cursor:not-allowed;opacity:.4}',
+      '.dwc-btn:not(.is-primary){box-shadow:inset 0 0 0 var(--dsh-hairline-width,0.5px) var(--dsw-alias-border-l3)}',
+      '.dwc-btn.is-primary{background:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}',
+      '@media (hover:hover){.dwc-btn:not(.is-primary):hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover)} .dwc-btn.is-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover)}}',
+      '.dwc-btn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}',
+      '.dwc-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0 0;font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-warn-label);flex:none}',
+      '.dwc-status{display:block;flex:1;min-height:120px;padding:12px 14px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:auto;font-size:12px;line-height:18px}',
+      '.dwc-status-row{display:flex;gap:10px;margin-bottom:7px}',
+      '.dwc-status-key{flex:none;width:52px;color:var(--dsw-alias-label-tertiary);font-size:11.5px}',
+      '.dwc-status-val{flex:1;min-width:0;overflow-wrap:anywhere}',
+      '.dwc-status-list{margin:0;padding-left:16px}',
+      '.dwc-status-list li{margin:1px 0}',
+      '.dwc-status-meta{margin-top:10px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+      '.dst-overlay{position:fixed;inset:0;z-index:2147483500;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}',
+      '.dst-panel{width:min(640px,100%);max-height:min(80vh,760px);display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1,#1f1f1f);color:var(--dsw-alias-label-primary,#eaeaea);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);overflow:hidden}',
+      '.dst-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
+      '.dst-title{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dst-body{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}',
+      '.dst-review{display:flex;flex-direction:column;gap:10px}',
+      '.dst-row{display:flex;gap:10px;font-size:13px;line-height:20px}',
+      '.dst-key{flex:none;width:64px;color:var(--dsw-alias-label-tertiary)}',
+      '.dst-val{flex:1;min-width:0;overflow-wrap:anywhere}',
+      '.dst-list{margin:0;padding-left:18px}',
+      '.dst-list li{margin:2px 0}',
+      '.dst-edit{width:100%;min-height:320px;resize:vertical;box-sizing:border-box;padding:10px;border-radius:8px;border:0.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1,#151515);color:inherit;font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace}',
+      '.dst-foot{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:0.5px solid var(--dsw-alias-border-l2)}',
+      '.dst-spacer{flex:1}',
+      '.dst-btn{font:inherit;font-size:13px;line-height:20px;padding:6px 12px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:none;color:inherit;cursor:pointer}',
+      '.dst-btn:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      '.dst-btn[data-primary="true"]{border-color:var(--dsw-alias-button-primary-fill,#2f6bff);background:var(--dsw-alias-button-primary-fill,#2f6bff);color:var(--dsw-alias-label-primary-foreground,#fff);font-weight:600}',
+      '.dst-btn[data-primary="true"]:hover{background:var(--dsw-alias-button-primary-hover,#2456d8);border-color:var(--dsw-alias-button-primary-hover,#2456d8)}',
+      '.dst-btn:disabled{opacity:.5;cursor:default}',
+      '.dst-note{font-size:12px;color:var(--dsw-alias-label-tertiary,#8b8b8b)}',
+      '.dst-loading{display:flex;align-items:center;gap:10px;padding:4px 0}',
+      '.dst-spin{flex:none;width:16px;height:16px;display:block;animation:dst-spin .8s linear infinite;color:var(--dsw-alias-state-business-primary,#2f6bff)}',
+      '@keyframes dst-spin{to{transform:rotate(360deg)}}',
+      '@media (prefers-reduced-motion:reduce){.dst-spin{animation:none}}',
+      '.dst-diff{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#151515);border:0.5px solid var(--dsw-alias-border-l3,#3a3a3a)}',
+      '.dst-diff-item{font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dst-add{color:var(--dsw-alias-state-success-primary,#3fbf7f)}',
+      '.dst-del{color:var(--dsw-alias-state-error-primary,#f2555a)}',
+      '.dst-toast{position:fixed;left:16px;top:16px;z-index:2147483601;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1f1f1f);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);max-width:420px;font-size:12px;line-height:18px;box-shadow:0 8px 24px rgba(0,0,0,.35)}',
+    ].join('\n')
+
+    function fill(template, params) {
+      if (typeof template !== 'string') return ''
+      if (params === undefined) return template
+      return template.replace(/\{(\w+)\}/g, function (_, name) {
+        return params[name] !== undefined ? String(params[name]) : ''
+      })
+    }
+
+    function fallbackT(key, params) {
+      var lang = typeof document !== 'undefined' && String(document.documentElement.lang || '').indexOf('zh') === 0 ? 'zh' : 'en'
+      var dict = STRINGS[lang]
+      var template = dict[key] !== undefined ? dict[key] : STRINGS.zh[key]
+      return fill(template, params)
+    }
+
+    function meta(name) {
+      if (typeof document === 'undefined') return ''
+      var node = document.querySelector('meta[name="' + name + '"]')
+      return node === null ? '' : String(node.getAttribute('content') || '')
+    }
+
+    function basePath() {
+      return meta(BASE_META) || DEFAULT_BASE
+    }
+
+    function withQuery(path, query) {
+      var params = []
+      for (var key in query) {
+        if (!Object.prototype.hasOwnProperty.call(query, key)) continue
+        var value = query[key]
+        if (value === undefined || value === null || value === '') continue
+        params.push(encodeURIComponent(key) + '=' + encodeURIComponent(String(value)))
+      }
+      return basePath() + path + '?' + params.join('&')
+    }
+
+    function requestJson(path, query, init) {
+      var options = Object.assign({ credentials: 'same-origin', cache: 'no-store', headers: {} }, init || {})
+      options.headers['X-DSH-Project'] = '1'
+      if (options.body !== undefined) options.headers['Content-Type'] = 'application/json'
+      return fetch(withQuery(path, query), options).then(function (response) {
+        return response.json().catch(function () { return { ok: false, error: 'HTTP ' + response.status } }).then(function (payload) {
+          payload = payload || {}
+          payload.httpStatus = response.status
+          return payload
+        })
+      })
+    }
+
+    function normalizeHeading(value) {
+      return String(value)
+        .replace(/^\s*#{1,6}\s*/, '')
+        .replace(/^\s*(?:\d+\s*[.、)]|[一二三四五六七八九十]+\s*[、.)])\s*/, '')
+        .replace(/[：:（）()【】[\]「」『』“”"'`*_~!！?？,，.。;；/\\|-]+/g, '')
+        .replace(/\s+/g, '')
+        .toLowerCase()
+    }
+
+    function hasMeaningfulText(body) {
+      var lines = String(body || '').split(/\r?\n/)
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim()
+        if (line === '') continue
+        if (/^<!--[\s\S]*-->$/.test(line)) continue
+        if (/^[-*+>\s]*[^：:]{0,60}[：:]\s*$/.test(line)) continue
+        var bare = line
+          .replace(/^[-*+>\s]*/, '')
+          .replace(/^[（(【[「『]+/, '')
+          .replace(/[）)】\]」』]+$/, '')
+          .trim()
+        if (/^(?:待填|待补充|TODO|TBD)\.?$/i.test(bare)) continue
+        return true
+      }
+      return false
+    }
+
+    function hasInjectableText(text) {
+      var lines = String(text || '').split(/\r?\n/)
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i].trim()
+        if (line === '') continue
+        if (/^#{1,6}\s/.test(line)) continue
+        if (/^<!--[\s\S]*-->$/.test(line)) continue
+        if (/^[-*+>\s]*[^：:]{0,60}[：:]\s*$/.test(line)) continue
+        var bare = line
+          .replace(/^[-*+>\s]*/, '')
+          .replace(/^[（(【[「『]+/, '')
+          .replace(/[）)】\]」』]+$/, '')
+          .trim()
+        if (/^(?:待填|待补充|TODO|TBD)\.?$/i.test(bare)) continue
+        return true
+      }
+      return false
+    }
+
+    function analyzeSections(content, guide) {
+      var lines = String(content || '').split(/\r?\n/)
+      var buckets = {}
+      var current = null
+      var inFence = false
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i]
+        if (/^\s*(```|~~~)/.test(line)) inFence = !inFence
+        var heading = !inFence ? /^##\s+(.+?)\s*$/.exec(line) : null
+        if (heading !== null) {
+          current = normalizeHeading(heading[1])
+          buckets[current] = []
+          continue
+        }
+        if (current !== null) buckets[current].push(line)
+      }
+      return guide.map(function (section) {
+        var aliases = section.aliases !== undefined ? section.aliases : [section.title]
+        var bodies = []
+        for (var a = 0; a < aliases.length; a++) {
+          var bucket = buckets[normalizeHeading(aliases[a])]
+          if (bucket !== undefined) bodies.push(bucket.join('\n'))
+        }
+        return {
+          key: section.key,
+          title: section.title,
+          hint: section.hint,
+          aliases: aliases,
+          filled: hasMeaningfulText(bodies.join('\n')),
+        }
+      })
+    }
+
+    function bytes(text) {
+      return text.length
+    }
+
+    function basenameOf(path) {
+      var parts = String(path || '').split(/[\\/]+/).filter(function (part) { return part !== '' })
+      return parts.length === 0 ? '' : parts[parts.length - 1]
+    }
+
+    function Icon(html) {
+      return h('span', { className: 'dwc-icon', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: html } })
+    }
+
+    /** 样式在插件加载时就进 head，头部按钮不会先以浏览器原生 button 出现。 */
+    function installStyles(ctx) {
+      ctx.effect(function () {
+        var element = document.createElement('style')
+        element.setAttribute('data-dsh-project', 'styles')
+        element.textContent = CSS
+        document.head.appendChild(element)
+        return function () { element.remove() }
+      }, 'dsh-project: styles')
+    }
+
+    var PANEL_STATE = { open: false, sessionId: '', cwd: '', closeHandler: null }
+    var PANEL_LISTENERS = new Set()
+
+    function panelSet(patch) {
+      PANEL_STATE = Object.assign({}, PANEL_STATE, patch)
+      PANEL_LISTENERS.forEach(function (listener) { listener() })
+    }
+
+    function panelRequestClose() {
+      if (PANEL_STATE.open && typeof PANEL_STATE.closeHandler === 'function') {
+        PANEL_STATE.closeHandler()
+        return
+      }
+      panelSet({ open: false })
+    }
+
+    function panelSubscribe(listener) {
+      PANEL_LISTENERS.add(listener)
+      return function () { PANEL_LISTENERS.delete(listener) }
+    }
+
+    function usePanelState() {
+      var state = useState(PANEL_STATE)
+      var setState = state[1]
+      useEffect(function () {
+        return panelSubscribe(function () { setState(PANEL_STATE) })
+      }, [])
+      return state[0]
+    }
+
+    function TriggerButton(props) {
+      var t = props.t
+      var sessionId = props.sessionId
+      var readCwd = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return '' }
+      var cwd = readCwd(function (state) {
+        var row = state.byId[sessionId]
+        return row === undefined ? undefined : row.cwd
+      }) || ''
+      var nameState = useState(basenameOf(cwd))
+      var name = nameState[0]
+      var setName = nameState[1]
+      var panel = usePanelState()
+      var isOpen = panel.open && String(panel.sessionId) === String(sessionId)
+
+      useEffect(function () {
+        var fallbackName = basenameOf(cwd)
+        if (fallbackName !== '') setName(fallbackName)
+      }, [cwd])
+
+      var readWorkspaces = typeof props.useWorkspaces === 'function'
+        ? props.useWorkspaces
+        : function () { return undefined }
+      var workspaceTitle = readWorkspaces(function (state) {
+        var items = state !== undefined && state.items !== undefined ? state.items : []
+        for (var i = 0; i < items.length; i++) {
+          var ids = items[i].sessionIds
+          if (ids !== undefined && ids.indexOf(sessionId) !== -1) return items[i].title
+        }
+        return undefined
+      })
+      var label = workspaceTitle || (name === '' ? t('context') : name)
+      return h('button', {
+        type: 'button',
+        className: 'dwc-trigger',
+        title: t('triggerTitle', { name: label }),
+        'aria-label': t('triggerTitle', { name: label }),
+        'aria-expanded': isOpen,
+        'aria-controls': 'dsh-project-panel',
+        onClick: function () {
+          if (isOpen) panelRequestClose()
+          else panelSet({ open: true, sessionId: sessionId, cwd: cwd })
+        },
+      },
+      Icon(ICON_CONTEXT),
+      h('span', { className: 'dwc-name' }, label))
+    }
+
+    function ContextOverlay(props) {
+      var panel = usePanelState()
+      var readSessions = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return undefined }
+      var currentSessionId = readSessions(function (state) {
+        var rows = Object.keys(state.byId).map(function (id) { return state.byId[id] })
+        var current = rows.find(function (session) {
+          return session.retainedBy !== undefined && session.retainedBy.mainView > 0
+        })
+        return current === undefined ? undefined : current.id
+      })
+      if (!panel.open) return null
+      var visible = currentSessionId === undefined || panel.sessionId === currentSessionId
+      // 切到别的会话时只隐藏，不卸载：切回来草稿还在。
+      return h('div', { hidden: !visible },
+        h(ContextPanel, {
+          sessionId: panel.sessionId,
+          cwd: panel.cwd,
+          t: props.t,
+          onClose: function () { panelSet({ open: false }) },
+        }))
+    }
+
+    function ContextPanel(props) {
+      var t = props.t
+      var sessionId = props.sessionId
+      var cwd = props.cwd || ''
+
+      var phaseState = useState('loading')
+      var phase = phaseState[0]
+      var setPhase = phaseState[1]
+      var dataState = useState(null)
+      var data = dataState[0]
+      var setData = dataState[1]
+      var contentState = useState('')
+      var content = contentState[0]
+      var setContent = contentState[1]
+      var savedState = useState('')
+      var saved = savedState[0]
+      var setSaved = savedState[1]
+      // 载入时编辑器里的原始草稿。关闭/重载只跟它比，模板预填不算“改过”。
+      var baselineState = useState('')
+      var baseline = baselineState[0]
+      var setBaseline = baselineState[1]
+      var noticeState = useState(null)
+      var notice = noticeState[0]
+      var setNotice = noticeState[1]
+      var busyState = useState(false)
+      var busy = busyState[0]
+      var setBusy = busyState[1]
+      var tabState = useState('edit')
+      var tab = tabState[0]
+      var setTab = tabState[1]
+      var previewState = useState('')
+      var preview = previewState[0]
+      var setPreview = previewState[1]
+      var previewErrorState = useState('')
+      var previewError = previewErrorState[0]
+      var setPreviewError = previewErrorState[1]
+      var previewBusyState = useState(false)
+      var previewBusy = previewBusyState[0]
+      var setPreviewBusy = previewBusyState[1]
+      var statusState = useState(null)
+      var status = statusState[0]
+      var setStatus = statusState[1]
+      var statusPhaseState = useState('idle')
+      var statusPhase = statusPhaseState[0]
+      var setStatusPhase = statusPhaseState[1]
+      var statusErrorState = useState('')
+      var statusError = statusErrorState[0]
+      var setStatusError = statusErrorState[1]
+      var conflictState = useState(false)
+      var conflict = conflictState[0]
+      var setConflict = conflictState[1]
+      var confirmState = useState('')
+      var confirmAction = confirmState[0]
+      var setConfirmAction = confirmState[1]
+      var textareaRef = useRef(null)
+      var closeRef = useRef(null)
+
+      useEffect(function () {
+        if (closeRef.current !== null) closeRef.current.focus()
+      }, [])
+
+      var dirty = content !== saved
+      // 相对载入时的草稿有没有实际改动。模板预填、磁盘为空而编辑器里有模板这些情况
+      // 都不算改动，关闭时直接关，不再问要不要放弃。
+      var touched = content !== baseline
+      var injectable = hasInjectableText(content)
+      var sections = data === null ? [] : analyzeSections(content, data.sections)
+      var filledCount = sections.filter(function (section) { return section.filled }).length
+
+      function load() {
+        setPhase('loading')
+        setData(null)
+        setConfirmAction('')
+        setNotice(null)
+        requestJson('/context', { session: sessionId, cwd: cwd })
+          .then(function (payload) {
+            if (payload.ok !== true) {
+              setPhase('error')
+              var detail = payload.error || ('HTTP ' + payload.httpStatus)
+              setNotice({ kind: 'error', text: t('hostNotReady', { message: detail }) })
+              return
+            }
+            var exists = payload.context.exists === true
+            var hasText = exists && payload.context.injectable === true
+            var body = hasText ? payload.context.content : payload.template
+            setData(payload)
+            setContent(body)
+            setBaseline(body)
+            setConflict(false)
+            setSaved(hasText ? body : (exists ? '' : body))
+            setPhase('ready')
+            setPreview('')
+            setPreviewError('')
+            setNotice(hasText ? null : { kind: 'info', text: exists ? t('clearedNotice') : t('emptyNotice') })
+          })
+          .catch(function (error) {
+            setPhase('error')
+            setNotice({ kind: 'error', text: t('hostNotReady', { message: error instanceof Error ? error.message : String(error) }) })
+          })
+      }
+
+      useEffect(function () {
+        load()
+      }, [sessionId, cwd])
+
+      // 切了会话，状态也必须跟着换：只读当前会话自己的那一份。
+      useEffect(function () {
+        if (tab === 'status') loadStatus()
+      }, [sessionId])
+
+      function save() {
+        if (busy || data === null) return
+        if (conflict) {
+          setConfirmAction('overwrite')
+          return
+        }
+        if (!dirty && data.context.exists === true) return
+        if (!injectable) {
+          setConfirmAction('empty-save')
+          return
+        }
+        doSave(false)
+      }
+
+      function doSave(force) {
+        if (busy || data === null) return
+        setBusy(true)
+        setNotice(null)
+        requestJson('/context', null, {
+          method: 'POST',
+          body: JSON.stringify({
+            session: sessionId,
+            cwd: cwd,
+            content: content,
+            baseVersion: force === true ? undefined : (data.context.exists === true ? data.context.version : ''),
+          }),
+        }).then(function (payload) {
+          setBusy(false)
+          if (payload.ok === true) {
+            setData(payload)
+            setSaved(content)
+            setBaseline(content)
+            setConflict(false)
+            setNotice({ kind: 'ok', text: payload.context.injectable === true ? t('saved') : t('savedEmpty') })
+            if (tab === 'preview') loadPreview()
+            return
+          }
+          if (payload.code === 'conflict' && payload.current !== undefined) {
+            setConflict(true)
+            setNotice({ kind: 'warn', text: t('conflict') })
+            return
+          }
+          setNotice({ kind: 'error', text: t('saveFailed', { message: payload.error || 'HTTP ' + payload.httpStatus }) })
+        }).catch(function (error) {
+          setBusy(false)
+          setNotice({ kind: 'error', text: t('saveFailed', { message: error instanceof Error ? error.message : String(error) }) })
+        })
+      }
+
+      function reload() {
+        if (touched) {
+          setConfirmAction('reload')
+          return
+        }
+        load()
+      }
+
+      function doReload() {
+        setConfirmAction('')
+        load()
+      }
+
+      function openInApp() {
+        if (data === null || data.context.exists !== true) {
+          setNotice({ kind: 'info', text: t('openMissing') })
+          return
+        }
+        requestJson('/open', { session: sessionId, cwd: cwd }, { method: 'POST' })
+          .then(function (payload) {
+            if (payload.ok !== true) setNotice({ kind: 'error', text: t('openFailed', { message: payload.error || '' }) })
+          })
+          .catch(function (error) {
+            setNotice({ kind: 'error', text: t('openFailed', { message: error instanceof Error ? error.message : String(error) }) })
+          })
+      }
+
+      function loadPreview() {
+        setPreviewBusy(true)
+        setPreviewError('')
+        requestJson('/preview', { session: sessionId, cwd: cwd })
+          .then(function (payload) {
+            setPreviewBusy(false)
+            if (payload.ok === true) {
+              setPreview(payload.prompt || '')
+            } else {
+              setPreview('')
+              setPreviewError(payload.error || ('HTTP ' + payload.httpStatus))
+            }
+          })
+          .catch(function (error) {
+            setPreviewBusy(false)
+            setPreview('')
+            setPreviewError(error instanceof Error ? error.message : String(error))
+          })
+      }
+
+      function switchTab(next) {
+        setTab(next)
+        if (next === 'preview') loadPreview()
+        if (next === 'status') loadStatus()
+      }
+
+      /** 状态由 dsh-session-tidy 提供；没装就显示一行说明，不当成错误。 */
+      function loadStatus() {
+        setStatusPhase('loading')
+        setStatusError('')
+        fetch('/plugins/dsh-project/status/read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-DSH-Project': '1' },
+          body: JSON.stringify({ sessionId: sessionId }),
+        })
+          .then(function (response) {
+            return response.json().catch(function () { return {} }).then(function (payload) {
+              return { ok: response.ok, httpStatus: response.status, payload: payload }
+            })
+          })
+          .then(function (result) {
+            if (result.httpStatus === 404) {
+              setStatusPhase('missing')
+              return
+            }
+            if (result.ok !== true) {
+              setStatusPhase('error')
+              setStatusError((result.payload && result.payload.error) || ('HTTP ' + result.httpStatus))
+              return
+            }
+            setStatus(result.payload.status || null)
+            setStatusPhase('ready')
+          })
+          .catch(function (error) {
+            setStatusPhase('error')
+            setStatusError(error instanceof Error ? error.message : String(error))
+          })
+      }
+
+      function scrollToSection(section) {
+        var textarea = textareaRef.current
+        if (textarea === null) return
+        var aliases = section.aliases !== undefined ? section.aliases : [section.title]
+        var keys = {}
+        for (var a = 0; a < aliases.length; a++) keys[normalizeHeading(aliases[a])] = true
+        var lines = String(textarea.value).split('\n')
+        var offset = 0
+        for (var i = 0; i < lines.length; i++) {
+          var heading = /^##\s+(.+?)\s*$/.exec(lines[i])
+          if (heading !== null && keys[normalizeHeading(heading[1])] === true) {
+            textarea.focus()
+            var caret = offset + lines[i].length
+            textarea.setSelectionRange(caret, caret)
+            return
+          }
+          offset += lines[i].length + 1
+        }
+      }
+
+      function jumpToSection(section) {
+        setTab('edit')
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () { scrollToSection(section) })
+        })
+      }
+
+      function requestClose() {
+        if (touched) {
+          setConfirmAction('close')
+          return
+        }
+        if (typeof props.onClose === 'function') props.onClose()
+      }
+
+      var requestCloseRef = useRef(null)
+      requestCloseRef.current = requestClose
+      useEffect(function () {
+        PANEL_STATE.closeHandler = function () {
+          if (requestCloseRef.current !== null) requestCloseRef.current()
+        }
+        return function () { PANEL_STATE.closeHandler = null }
+      }, [])
+
+      useEffect(function () {
+        function onKeyDown(event) {
+          if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229 || event.defaultPrevented) return
+          event.stopPropagation()
+          if (confirmAction !== '') {
+            setConfirmAction('')
+            return
+          }
+          requestClose()
+        }
+        document.addEventListener('keydown', onKeyDown, true)
+        return function () { document.removeEventListener('keydown', onKeyDown, true) }
+      }, [confirmAction, touched])
+
+      var noticeView = notice === null ? null : h('div', { className: 'dwc-notice' + (notice.kind === 'error' ? ' is-error' : notice.kind === 'ok' ? ' is-ok' : notice.kind === 'warn' ? ' is-warn' : '') },
+        h('span', null, notice.text),
+        notice.kind === 'warn' ? h('button', { type: 'button', onClick: reload }, t('conflictReload')) : null)
+
+      var header = h('div', { className: 'dwc-panel-top' },
+        h('div', { className: 'dwc-head' },
+          h('div', { className: 'dwc-title-row' },
+            h('h2', { className: 'dwc-ws' }, data !== null ? data.workspace.title : t('title')),
+            data !== null ? h('span', { className: 'dwc-chip' + (data.context.injectable ? ' is-active' : '') }, data.context.injectable ? t('active') : t('notSet')) : null),
+          h('p', { className: 'dwc-sub' }, t('subtitle')),
+          data !== null ? h('p', { className: 'dwc-path' },
+            h('code', { title: data.context.absolutePath }, data.context.displayPath),
+            data.workspace.registered === false ? h('span', null, t('notRegistered')) : null) : null),
+        h('button', { type: 'button', ref: closeRef, className: 'dwc-iconbtn', title: t('close'), 'aria-label': t('close'), onClick: requestClose }, Icon(ICON_CLOSE)))
+
+      // 预览是一次性动作，不占常驻标签：工具栏最右边一个不起眼的眼睛。
+      var toolbar = h('div', { className: 'dwc-toolbar' },
+        h('button', { type: 'button', className: 'dwc-tab' + (tab === 'edit' ? ' is-active' : ''), onClick: function () { switchTab('edit') } }, t('edit')),
+        h('button', { type: 'button', className: 'dwc-tab' + (tab === 'status' ? ' is-active' : ''), onClick: function () { switchTab('status') } }, t('statusTab')),
+        h('span', { className: 'dwc-spacer' }),
+        tab === 'status' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('statusRefresh'), 'aria-label': t('statusRefresh'), onClick: loadStatus, disabled: statusPhase === 'loading' }, Icon(ICON_REFRESH)) : null,
+        tab === 'preview' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('refresh'), 'aria-label': t('refresh'), onClick: loadPreview, disabled: previewBusy }, Icon(ICON_REFRESH)) : null,
+        h('button', { type: 'button', className: 'dwc-iconbtn' + (tab === 'preview' ? ' is-active' : ''), title: t('preview'), 'aria-label': t('preview'), 'aria-pressed': tab === 'preview', onClick: function () { switchTab(tab === 'preview' ? 'edit' : 'preview') } }, Icon(ICON_EYE)),
+        h('button', { type: 'button', className: 'dwc-iconbtn', title: t('reload'), 'aria-label': t('reload'), onClick: reload, disabled: busy }, Icon(ICON_REFRESH)),
+        h('button', { type: 'button', className: 'dwc-iconbtn', title: t('open'), 'aria-label': t('open'), onClick: openInApp, disabled: busy || data === null || data.context.exists !== true }, Icon(ICON_OPEN)))
+
+      var structureLabel = t('structure') + ' ' + filledCount + '/' + sections.length
+        + (injectable && filledCount === 0 ? ' · ' + t('freeform') : '')
+      var structure = h('div', { className: 'dwc-structure' }, [
+        h('span', { key: 'label', className: 'dwc-meta', title: t('structureHint') }, structureLabel),
+      ].concat(sections.map(function (section) {
+        return h('button', {
+          key: section.key,
+          type: 'button',
+          className: 'dwc-section' + (section.filled ? ' is-filled' : ''),
+          title: section.hint,
+          'aria-label': section.title + '：' + (section.filled ? t('filled') : t('empty')),
+          onClick: function () { jumpToSection(section) },
+        },
+        h('span', { className: 'dwc-section-dot', 'aria-hidden': 'true' }),
+        h('span', null, section.title))
+      })))
+
+      var editor = h('div', { className: 'dwc-editor' },
+        h('textarea', {
+          className: 'dwc-input',
+          ref: textareaRef,
+          value: content,
+          spellCheck: false,
+          wrap: 'soft',
+          placeholder: t('noContent'),
+          'aria-label': t('editorLabel'),
+          onChange: function (event) { setContent(event.target.value) },
+          onKeyDown: function (event) {
+            if (event.key === 'Tab' && !event.shiftKey) {
+              event.preventDefault()
+              var textarea = event.currentTarget
+              var start = textarea.selectionStart
+              var end = textarea.selectionEnd
+              var next = content.slice(0, start) + '  ' + content.slice(end)
+              setContent(next)
+              requestAnimationFrame(function () {
+                textarea.setSelectionRange(start + 2, start + 2)
+              })
+            }
+          },
+        }))
+
+      var previewView = previewError !== ''
+        ? h('div', { className: 'dwc-preview is-error' },
+            h('span', null, t('previewFailed', { message: previewError })),
+            h('button', { type: 'button', className: 'dwc-btn', onClick: loadPreview, disabled: previewBusy }, Icon(ICON_REFRESH), t('refresh')))
+        : preview === ''
+          ? h('div', { className: 'dwc-preview is-empty' }, t('previewEmpty'))
+          : h('pre', { className: 'dwc-preview' }, preview)
+
+      /** 状态行：字符串一行，数组一列；空值不占位。 */
+      function statusLine(key, value) {
+        if (typeof value !== 'string' || value === '') return null
+        return h('div', { key: key, className: 'dwc-status-row' },
+          h('div', { className: 'dwc-status-key' }, t(key)),
+          h('div', { className: 'dwc-status-val' }, value))
+      }
+      function statusList(key, items) {
+        if (!Array.isArray(items) || items.length === 0) return null
+        return h('div', { key: key, className: 'dwc-status-row' },
+          h('div', { className: 'dwc-status-key' }, t(key)),
+          h('div', { className: 'dwc-status-val' },
+            h('ul', { className: 'dwc-status-list' }, items.map(function (entry, index) {
+              var text = entry !== null && typeof entry === 'object' && typeof entry.text === 'string'
+                ? (entry.why ? entry.text + '（' + entry.why + '）' : entry.text)
+                : entry
+              return h('li', { key: index }, text)
+            }))))
+      }
+      var statusRows = status === null ? [] : [
+        statusLine('statusGoal', status.goal),
+        statusLine('statusState', status.state),
+        statusLine('statusNext', status.next),
+        statusList('statusDoing', status.doing),
+        statusList('statusTodo', status.todo),
+        statusList('statusDecisions', status.decisions),
+        statusList('statusRules', status.rules),
+      ]
+      var statusView = statusPhase === 'loading'
+        ? h('div', { className: 'dwc-preview is-empty' }, t('loading'))
+        : statusPhase === 'missing'
+          ? h('div', { className: 'dwc-preview is-empty' }, t('statusMissing'))
+          : statusPhase === 'error'
+            ? h('div', { className: 'dwc-preview is-error' },
+                h('span', null, t('statusFailed', { message: statusError })),
+                h('button', { type: 'button', className: 'dwc-btn', onClick: loadStatus }, Icon(ICON_REFRESH), t('statusRefresh')))
+            : status === null
+              ? h('div', { className: 'dwc-preview is-empty' }, t('statusEmpty'))
+              : h('div', { className: 'dwc-status' }, statusRows.concat([
+                  h('div', { key: 'meta', className: 'dwc-status-meta' },
+                    t('statusUpdated', { time: new Date(status.updatedAt).toLocaleString() })),
+                ]))
+
+      var confirmMessage = confirmAction === 'close'
+        ? t('closeConfirm')
+        : confirmAction === 'reload' ? t('reloadConfirm')
+          : confirmAction === 'overwrite' ? t('overwriteConfirm') : t('emptySaveConfirm')
+      var confirmBar = confirmAction === '' ? null : h('div', { className: 'dwc-confirm' },
+        h('span', null, confirmMessage),
+        h('button', { type: 'button', className: 'dwc-btn', onClick: function () { setConfirmAction('') } },
+          confirmAction === 'empty-save' ? t('keepFilling') : t('keepEditing')),
+        h('button', {
+          type: 'button',
+          className: 'dwc-btn',
+          onClick: function () {
+            if (confirmAction === 'close') {
+              setConfirmAction('')
+              if (typeof props.onClose === 'function') props.onClose()
+            } else if (confirmAction === 'reload') {
+              doReload()
+            } else if (confirmAction === 'overwrite') {
+              setConfirmAction('')
+              doSave(true)
+            } else {
+              setConfirmAction('')
+              doSave(false)
+            }
+          },
+        }, confirmAction === 'close' ? t('discard') : confirmAction === 'empty-save' ? t('saveAnyway') : confirmAction === 'overwrite' ? t('overwrite') : t('discard')))
+
+      var footer = h('div', { className: 'dwc-foot' },
+        touched ? h('span', { className: 'dwc-dirty' }, t('dirty')) : null,
+        h('span', { className: 'dwc-meta' }, t('chars', { n: bytes(content) })),
+        data !== null && data.context.mtimeMs > 0
+          ? h('span', { className: 'dwc-meta' }, t('updatedAt', { time: new Date(data.context.mtimeMs).toLocaleString() }))
+          : null,
+        h('span', { className: 'dwc-spacer' }),
+        h('button', {
+          type: 'button',
+          className: 'dwc-btn is-primary',
+          onClick: save,
+          disabled: busy || data === null || (!dirty && data.context.exists === true && !conflict),
+        }, Icon(ICON_SAVE), busy ? t('saving') : conflict ? t('overwrite') : t('save')))
+
+      return h('div', {
+        id: 'dsh-project-panel',
+        className: 'dwc-panel',
+        role: 'region',
+        'aria-label': t('title'),
+      },
+          header,
+          noticeView,
+          phase === 'error' ? null : toolbar,
+          phase === 'error' ? null : tab === 'edit' ? structure : null,
+          phase === 'loading'
+            ? h('div', { className: 'dwc-preview is-empty' }, t('loading'))
+            : phase === 'error'
+              ? h('div', { className: 'dwc-preview is-error' }, h('button', { type: 'button', className: 'dwc-btn', onClick: load }, Icon(ICON_REFRESH), t('reload')))
+              : (tab === 'edit' ? editor : tab === 'status' ? statusView : previewView),
+          confirmBar,
+          phase === 'error' ? null : footer)
+    }
+
+
+    /** 整理弹框：命令回调不在 React 树里，用纯 DOM，切换会话不会被卸载。 */
+    function tidyEl(tag, className, text) {
+      var node = document.createElement(tag)
+      if (className) node.className = className
+      if (text !== undefined) node.textContent = text
+      return node
+    }
+
+    function tidyRequest(path, body) {
+      var controller = new AbortController()
+      var timer = setTimeout(function () { controller.abort() }, 180000)
+      return fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-DSH-Project': '1' },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      }).then(function (response) {
+        return response.json().catch(function () { return {} }).then(function (data) {
+          return { ok: response.ok, status: response.status, data: data }
+        })
+      }).catch(function (error) {
+        if (controller.signal.aborted) throw new Error('timeout')
+        throw error
+      }).finally(function () {
+        clearTimeout(timer)
+      })
+    }
+
+    function tidyErrorText(error, t) {
+      if (error !== null && error !== undefined && error.message === 'timeout') return t('tidyTimeout')
+      return error instanceof Error ? error.message : String(error)
+    }
+
+    function tidyMessage(result, t) {
+      return (result.data && (result.data.error || result.data.message)) || t('tidyUnknown')
+    }
+
+    function tidyToast(text) {
+      var node = tidyEl('div', 'dst-toast', text)
+      document.body.appendChild(node)
+      setTimeout(function () {
+        if (node.parentNode) node.parentNode.removeChild(node)
+      }, 4200)
+    }
+
+    function tidyOpen(t) {
+      var overlay = tidyEl('div', 'dst-overlay')
+      var panel = tidyEl('div', 'dst-panel')
+      var head = tidyEl('div', 'dst-head')
+      head.appendChild(tidyEl('div', 'dst-title', t('tidyTitle')))
+      var body = tidyEl('div', 'dst-body')
+      var loading = tidyEl('div', 'dst-loading')
+      var svgNs = 'http://www.w3.org/2000/svg'
+      var spinner = document.createElementNS(svgNs, 'svg')
+      spinner.setAttribute('class', 'dst-spin')
+      spinner.setAttribute('viewBox', '0 0 16 16')
+      spinner.setAttribute('aria-hidden', 'true')
+      var track = document.createElementNS(svgNs, 'circle')
+      track.setAttribute('cx', '8')
+      track.setAttribute('cy', '8')
+      track.setAttribute('r', '6')
+      track.setAttribute('fill', 'none')
+      track.setAttribute('stroke', 'currentColor')
+      track.setAttribute('stroke-opacity', '0.2')
+      track.setAttribute('stroke-width', '2')
+      var arc = document.createElementNS(svgNs, 'path')
+      arc.setAttribute('d', 'M8 2a6 6 0 0 1 6 6')
+      arc.setAttribute('fill', 'none')
+      arc.setAttribute('stroke', 'currentColor')
+      arc.setAttribute('stroke-width', '2')
+      arc.setAttribute('stroke-linecap', 'round')
+      spinner.appendChild(track)
+      spinner.appendChild(arc)
+      loading.appendChild(spinner)
+      var note = tidyEl('div', 'dst-note', t('tidyLoading'))
+      loading.appendChild(note)
+      body.appendChild(loading)
+      var startedAt = Date.now()
+      var ticker = setInterval(function () {
+        note.textContent = t('tidyLoadingElapsed', { s: Math.round((Date.now() - startedAt) / 1000) })
+      }, 1000)
+      var foot = tidyEl('div', 'dst-foot')
+      panel.appendChild(head)
+      panel.appendChild(body)
+      panel.appendChild(foot)
+      overlay.appendChild(panel)
+      document.body.appendChild(overlay)
+      var closed = false
+      function close() {
+        closed = true
+        clearInterval(ticker)
+        window.removeEventListener('keydown', onKey, true)
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
+      }
+      function onKey(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }
+      window.addEventListener('keydown', onKey, true)
+      // 取消只走按钮和 Esc：点空白不关闭，避免误触把一次整理丢掉。
+      var cancel = tidyEl('button', 'dst-btn', t('tidyCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', close)
+      foot.appendChild(tidyEl('div', 'dst-spacer'))
+      foot.appendChild(cancel)
+      return { body: body, foot: foot, close: close, isClosed: function () { return closed } }
+    }
+
+    function tidyRender(status, t) {
+      var body = tidyEl('div', 'dst-body')
+      var lines = [
+        ['statusGoal', status.goal],
+        ['statusState', status.state],
+        ['statusNext', status.next],
+      ]
+      lines.forEach(function (entry) {
+        if (!entry[1]) return
+        var row = tidyEl('div', 'dst-row')
+        row.appendChild(tidyEl('div', 'dst-key', t(entry[0])))
+        row.appendChild(tidyEl('div', 'dst-val', entry[1]))
+        body.appendChild(row)
+      })
+      var lists = [
+        ['statusDoing', status.doing],
+        ['statusTodo', status.todo],
+        ['statusRules', status.rules],
+      ]
+      lists.forEach(function (entry) {
+        if (!entry[1] || entry[1].length === 0) return
+        var row = tidyEl('div', 'dst-row')
+        row.appendChild(tidyEl('div', 'dst-key', t(entry[0])))
+        var value = tidyEl('div', 'dst-val')
+        var list = tidyEl('ul', 'dst-list')
+        entry[1].forEach(function (item) { list.appendChild(tidyEl('li', null, item)) })
+        value.appendChild(list)
+        row.appendChild(value)
+        body.appendChild(row)
+      })
+      if (status.decisions && status.decisions.length > 0) {
+        var row = tidyEl('div', 'dst-row')
+        row.appendChild(tidyEl('div', 'dst-key', t('statusDecisions')))
+        var value = tidyEl('div', 'dst-val')
+        var list = tidyEl('ul', 'dst-list')
+        status.decisions.forEach(function (item) {
+          list.appendChild(tidyEl('li', null, item.why ? item.text + '（' + item.why + '）' : item.text))
+        })
+        value.appendChild(list)
+        row.appendChild(value)
+        body.appendChild(row)
+      }
+      return body
+    }
+
+    /** 从工作区快照里找出这个会话挂在哪。 */
+    function tidyWorkspaceId(workspaces, sessionId) {
+      try {
+        var snapshot = workspaces && typeof workspaces.getSnapshot === 'function' ? workspaces.getSnapshot() : undefined
+        var items = snapshot !== undefined && snapshot !== null && Array.isArray(snapshot.items) ? snapshot.items : []
+        for (var i = 0; i < items.length; i++) {
+          var ids = items[i].sessionIds
+          if (Array.isArray(ids) && ids.indexOf(sessionId) >= 0) return items[i].workspaceId
+        }
+      } catch (error) {
+        console.warn('[dsh-project] workspace lookup failed', error)
+      }
+      return undefined
+    }
+
+    /** 和上一版比：字段变了、列表加了删了、决策换了。 */
+    function tidyDiff(previous, next, t) {
+      var box = tidyEl('div', 'dst-diff')
+      box.appendChild(tidyEl('div', 'dst-note', t('diffTitle')))
+      if (!previous) {
+        box.appendChild(tidyEl('div', 'dst-note', t('diffFirst')))
+        return box
+      }
+      var items = []
+      ;[['statusGoal', 'goal'], ['statusState', 'state'], ['statusNext', 'next']].forEach(function (pair) {
+        var before = typeof previous[pair[1]] === 'string' ? previous[pair[1]] : ''
+        var after = typeof next[pair[1]] === 'string' ? next[pair[1]] : ''
+        if (before === after) return
+        items.push(tidyEl('div', 'dst-diff-item', t(pair[0]) + '：' + (before || '（空）') + ' → ' + (after || '（空）')))
+      })
+      ;[['statusDoing', 'doing'], ['statusTodo', 'todo'], ['statusRules', 'rules']].forEach(function (pair) {
+        var before = Array.isArray(previous[pair[1]]) ? previous[pair[1]] : []
+        var after = Array.isArray(next[pair[1]]) ? next[pair[1]] : []
+        after.forEach(function (entry) {
+          if (before.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-add', '+ ' + entry))
+        })
+        before.forEach(function (entry) {
+          if (after.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-del', '- ' + entry))
+        })
+      })
+      var beforeDecisions = (previous.decisions || []).map(function (entry) { return entry.text })
+      var afterDecisions = (next.decisions || []).map(function (entry) { return entry.text })
+      afterDecisions.forEach(function (entry) {
+        if (beforeDecisions.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-add', '+ ' + entry))
+      })
+      beforeDecisions.forEach(function (entry) {
+        if (afterDecisions.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-del', '- ' + entry))
+      })
+      if (items.length === 0) box.appendChild(tidyEl('div', 'dst-note', t('diffNone')))
+      items.forEach(function (node) { box.appendChild(node) })
+      return box
+    }
+
+    function tidyPreview(status, previous, t, onConfirm) {
+      var ui = tidyOpen(t)
+      ui.body.textContent = ''
+      ui.foot.textContent = ''
+      // 有上一版就只看差异：完整状态本来就在面板里，弹框里再抄一遍只是噪音。
+      var review = tidyEl('div', 'dst-review')
+      review.appendChild(tidyDiff(previous, status, t))
+      if (!previous) review.appendChild(tidyRender(status, t))
+      ui.body.appendChild(review)
+      var editor = tidyEl('textarea', 'dst-edit')
+      editor.value = JSON.stringify(status, null, 2)
+      editor.style.display = 'none'
+      ui.body.appendChild(editor)
+
+      var edit = tidyEl('button', 'dst-btn', t('tidyEdit'))
+      edit.type = 'button'
+      var cancel = tidyEl('button', 'dst-btn', t('tidyCancel'))
+      cancel.type = 'button'
+      var confirm = tidyEl('button', 'dst-btn', t('tidyConfirm'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(edit)
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+
+      var editing = false
+      edit.addEventListener('click', function () {
+        editing = !editing
+        editor.style.display = editing ? '' : 'none'
+        review.style.display = editing ? 'none' : ''
+        edit.textContent = editing ? t('tidyView') : t('tidyEdit')
+      })
+      cancel.addEventListener('click', ui.close)
+      confirm.addEventListener('click', function () {
+        var value
+        try {
+          value = JSON.parse(editor.value)
+        } catch (error) {
+          window.alert(t('tidyInvalidJson', { message: error instanceof Error ? error.message : String(error) }))
+          return
+        }
+        confirm.disabled = true
+        onConfirm(value, ui.close)
+      })
+    }
+
+    /** 会话在客户端列表里吗？列表结构变了就当作不确定，别卡住流程。 */
+    function tidyIsListed(sessions, sessionId) {
+      try {
+        var store = sessions && sessions.list
+        var snapshot = store && typeof store.getSnapshot === 'function' ? store.getSnapshot() : undefined
+        var byId = snapshot && snapshot.byId
+        if (byId === undefined || byId === null) return true
+        return byId[sessionId] !== undefined
+      } catch {
+        return true
+      }
+    }
+
+    /** 新会话建好到出现在列表里有延迟：刷几次，等它可寻址再改名和切换。 */
+    function tidyListSession(sessions, sessionId, attempt) {
+      if (!sessions || typeof sessions.refresh !== 'function') return Promise.resolve()
+      var tries = typeof attempt === 'number' ? attempt : 0
+      return Promise.resolve(sessions.refresh()).then(function () {
+        if (tidyIsListed(sessions, sessionId) || tries >= 4) return undefined
+        return new Promise(function (resolve) { setTimeout(resolve, 150) }).then(function () {
+          return tidyListSession(sessions, sessionId, tries + 1)
+        })
+      }).catch(function (error) {
+        console.warn('[dsh-project] tidy list refresh failed', error)
+      })
+    }
+
+    /**
+     * 新会话是白板：补一句最短的接续说明，让人一眼看出这条接的是哪一轮。
+     * 发不出去也只是空会话，状态已经写进去了，不影响继承。
+     */
+    function tidyHandoff(sessions, sessionId, t) {
+      if (!sessions || typeof sessions.using !== 'function') return Promise.resolve()
+      return Promise.resolve(sessions.using(sessionId, { source: 'controllerOperation' }, function (reference) {
+        return Promise.resolve(reference.ready).then(function () {
+          return reference.binding.session.prompt([{ type: 'text', text: t('tidyHandoff') }], 'queue')
+        }).then(function (result) {
+          if (result !== undefined && result !== null && result.ok === false) {
+            var reason = result.error && result.error.message ? result.error.message : 'prompt rejected'
+            console.warn('[dsh-project] tidy handoff rejected', reason)
+          }
+        })
+      })).catch(function (error) {
+        console.warn('[dsh-project] tidy handoff failed', error)
+      })
+    }
+
+    /**
+     * 继承标题。ISessions 上没有 rename，改名得拿住会话引用，
+     * 走 SessionBinding 自己的 session.rename —— 和侧栏重命名是同一条路。
+     */
+    function tidyRenameSession(sessions, sessionId, title) {
+      if (typeof title !== 'string' || title === '') return Promise.resolve()
+      if (typeof sessions.using !== 'function') {
+        return Promise.reject(new Error('sessions.using unavailable'))
+      }
+      return Promise.resolve(sessions.using(sessionId, { source: 'controllerOperation' }, function (reference) {
+        return Promise.resolve(reference.ready).then(function () {
+          return reference.binding.session.rename(title)
+        }).then(function (result) {
+          if (result !== undefined && result !== null && result.ok === false) {
+            var reason = result.error && result.error.message ? result.error.message : 'rename rejected'
+            throw new Error(reason)
+          }
+        })
+      }))
+    }
+
+    /** 旧会话可能还挂在进程里：409 就退让重试，几次之后再放弃。 */
+    function tidyDeleteOld(sessionId, attempt, t, refresh) {
+      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+        if (result.ok) {
+          if (typeof refresh === 'function') refresh()
+          return
+        }
+        if (result.status === 409 && attempt < 10) {
+          setTimeout(function () { tidyDeleteOld(sessionId, attempt + 1, t, refresh) }, 800)
+          return
+        }
+        // 删除失败不能一闪而过：新会话已经开好，旧会话还留着，必须让人看见。
+        window.alert(t('tidyLeftover', { message: tidyMessage(result, t) }))
+      }).catch(function (error) {
+        console.warn('[dsh-project] tidy delete failed', error)
+        window.alert(t('tidyLeftover', { message: tidyErrorText(error, t) }))
+      })
+    }
+
+    /** /tidy：生成 → 预览 → 落盘 → 换会话 → 删旧会话。 */
+    function runTidy(session, workspace, t, refresh, services) {
+      var sessionId = session && session.sessionId
+      if (typeof sessionId !== 'string' || sessionId === '') return
+      var ui = tidyOpen(t)
+      tidyRequest('/plugins/dsh-project/status/plan', { sessionId: sessionId }).then(function (result) {
+        // 用户已经点空白/Esc 取消了：结果丢掉，别再弹预览。
+        if (ui.isClosed()) return
+        ui.close()
+        if (!result.ok) {
+          window.alert(t('tidyPlanFailed', { message: tidyMessage(result, t) }))
+          return
+        }
+        tidyPreview(result.data.status, result.data.previous, t, function (status, close) {
+          // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
+          // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
+          var live = typeof services === 'function' ? services() : {}
+          var sessions = live.sessions
+          var workspaceId = result.data.workspaceId !== undefined && result.data.workspaceId !== null
+            ? result.data.workspaceId
+            : tidyWorkspaceId(live.workspaces, sessionId)
+          var target = workspaceId !== undefined
+            ? { workspaceId: workspaceId }
+            : (typeof result.data.cwd === 'string' && result.data.cwd !== '' ? { cwd: result.data.cwd } : undefined)
+          if (!sessions || typeof sessions.create !== 'function' || target === undefined || workspaceId === undefined) {
+            close()
+            console.warn('[dsh-project] tidy inheritance unavailable', {
+              hasSessions: Boolean(sessions && typeof sessions.create === 'function'),
+              workspaceId: workspaceId,
+              planWorkspaceId: result.data.workspaceId,
+            })
+            window.alert(t('tidyNoWorkspace', {}))
+            return
+          }
+          // 标题和状态都继承不上就不算整理成功：建出来的新会话一律回滚。
+          var createdId
+          sessions.create(target).then(function (newId) {
+            createdId = newId
+            return tidyListSession(sessions, newId).then(function () {
+              return tidyRenameSession(sessions, newId, result.data.title)
+            })
+          }).then(function () {
+            commitAndSwitch(createdId)
+          }).catch(function (error) {
+            close()
+            console.warn('[dsh-project] tidy create failed', error)
+            if (typeof createdId === 'string' && createdId !== '') {
+              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
+            }
+            window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
+          })
+
+          function commitAndSwitch(newId) {
+            var payload = { sessionId: sessionId, newSessionId: newId, status: status }
+            tidyRequest('/plugins/dsh-project/status/commit', payload).then(function (committed) {
+              close()
+              if (!committed.ok) {
+                // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
+                tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+                window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
+                return
+              }
+              // 状态已经同步写到新旧两条会话上，从这里起出错不能再删旧会话。
+              // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
+              tidyListSession(sessions, newId).then(function () {
+                try {
+                  if (workspace && typeof workspace.openSession === 'function') {
+                    workspace.openSession(newId)
+                  } else if (live.workspace && typeof live.workspace.openSession === 'function') {
+                    live.workspace.openSession(newId)
+                  } else {
+                    throw new Error('uiWorkspace.openSession unavailable')
+                  }
+                } catch (error) {
+                  console.warn('[dsh-project] tidy switch failed', error)
+                  if (typeof refresh === 'function') refresh()
+                  window.alert(t('tidySwitchFailed', { message: tidyErrorText(error, t) }))
+                  return
+                }
+                setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
+                // 切过去之后补一句接续说明，别留一条纯白板。
+                tidyHandoff(sessions, newId, t)
+              })
+            }).catch(function (error) {
+              close()
+              console.warn('[dsh-project] tidy commit failed', error)
+              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+              window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
+            })
+          }
+        })
+      }).catch(function (error) {
+        ui.close()
+        console.warn('[dsh-project] tidy plan failed', error)
+        window.alert(t('tidyPlanFailed', { message: tidyErrorText(error, t) }))
+      })
+    }
+
+    return {
+      inject: ['slots'],
+      apply: function (ctx) {
+        var t = fallbackT
+        try {
+          var locale = ctx.get('locale')
+          if (locale !== undefined) {
+            ctx.effect(function () { return locale.register(NS, STRINGS) }, 'dsh-project: dictionaries')
+            t = locale.bind(NS)
+          }
+        } catch {
+          t = fallbackT
+        }
+
+        installStyles(ctx)
+
+        ctx.effect(function () {
+          return ctx.slots.inject('conversation.session.header.utilities', function () {
+            return ctx.slots.register({
+              name: 'conversation.session.header.utilities',
+              id: 'project',
+              order: 20,
+              locale: NS,
+            }, function (props) {
+              return h(TriggerButton, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: header trigger')
+
+        ctx.effect(function () {
+          return ctx.slots.inject('shell.overlay', function () {
+            return ctx.slots.register({
+              name: 'shell.overlay',
+              id: 'project',
+              order: 20,
+              locale: NS,
+            }, function (props) {
+              return h(ContextOverlay, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: panel overlay')
+
+        // /tidy：客户端命令，自己控制换会话和删旧会话。
+        if (typeof ctx.inject !== 'function') return
+        ctx.inject(['commandUi', 'uiWorkspace'], function (scope) {
+          var commands = scope.get('commandUi')
+          var navigation = scope.get('uiWorkspace')
+          if (!commands || !navigation) return
+          function refresh() {
+            var sessions = ctx.get('sessions')
+            if (sessions !== undefined && typeof sessions.refresh === 'function') void sessions.refresh()
+          }
+          scope.effect(function () {
+            return commands.register({
+              name: 'tidy',
+              label: function () { return t('tidyLabel') },
+              description: function () { return t('tidyDescription') },
+              available: function () { return true },
+              ui: {
+                kind: 'action',
+                run: function (session) {
+                  runTidy(session, navigation, t, refresh, function () {
+                    return { sessions: scope.get('sessions'), workspaces: scope.get('workspaces') }
+                  })
+                },
+              },
+            })
+          }, 'dsh-project: /tidy')
+        })
+
+      },
+    }
+  },
+})

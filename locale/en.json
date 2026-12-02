@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Project",
+    "description": "The project layer: one workspace-shared context (.dsh/context.md) plus a per-session project status (.dsh/status/<sessionId>.json), both injected into the system prompt. The session-header button opens a right panel to edit the context and read the status; the toolbar eye icon previews the injected text; /tidy condenses the current session into that status, creates a new session that inherits its title and status, and hands the old one to dsh-session-delete.",
+    "detail": "docs/DETAIL.md"
+  }
+}

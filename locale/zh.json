@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "项目",
+    "description": "项目层插件：一份按工作区共享的上下文（.dsh/context.md），一份按会话存的项目状态（.dsh/status/<sessionId>.json），两份都注入系统提示词。会话头部按钮打开右侧面板，可以编辑上下文、查看状态；工具栏眼睛图标预览注入文本；/tidy 把当前会话整理成状态，建一条沿用标题的新会话并继承状态，旧会话交给 dsh-session-delete 删除。",
+    "detail": "docs/DETAIL.md"
+  }
+}
