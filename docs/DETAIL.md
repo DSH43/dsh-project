@@ -58,6 +58,11 @@
 
 模型调用、状态校验、原子写入都在 Host 侧；建会话、改名、切换、删除在客户端。
 
+`generateStatus` 固定先调 `ctx.compaction.compactNow(agent, signal)`，让 dsh 把历史压成一条
+摘要，再拿摘要加尾部去抽状态；compact 返回 null、服务不在或失败，才退回整段截断。
+compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词时标成「更早对话的摘要」，
+不冒充用户发言。
+
 先建会话拿到 id，提交时把状态同时写给旧会话和新会话，最后才删旧会话。
 
 切过去之后自动补一条接续消息：先是一百多字摘要（上一轮在做什么、得出什么结论、停在哪），

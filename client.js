@@ -1715,7 +1715,8 @@ window.__ModuleLoader__.load({
 
     function tidyRequest(path, body) {
       var controller = new AbortController()
-      var timer = setTimeout(function () { controller.abort() }, 180000)
+      // 长会话整理前会先跑一次 compact，留足两次模型调用的时间。
+      var timer = setTimeout(function () { controller.abort() }, 300000)
       return fetch(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-DSH-Project': '1' },

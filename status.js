@@ -495,7 +495,11 @@ export function transcriptOf(session, maxChars) {
   for (const message of messages) {
     const text = textOfMessage(message)
     if (text === '') continue
-    lines.push((message.role === 'user' ? '用户: ' : '助手: ') + text)
+    // compact 留下的检查点是一条 user 消息，别让它冒充用户发言。
+    const speaker = message?.source?.kind === 'compact-checkpoint'
+      ? '更早对话的摘要'
+      : (message.role === 'user' ? '用户' : '助手')
+    lines.push(speaker + ': ' + text)
   }
   const all = lines.join('\n\n')
   if (all.length <= maxChars) return all
@@ -524,6 +528,32 @@ function modelTarget(agent) {
   return undefined
 }
 
+/**
+ * 抽状态前固定先让 dsh 的 compact 压一遍：它专门干这个，摘要质量比我们自己截断好，
+ * 之后抽状态只要读摘要和最近的尾巴，输入小、耗时短，也不会把输出撑爆。
+ * 没东西可压（返回 null）、服务不在、或者失败，都安静退回整段截断。
+ */
+async function compactFirst(ctx, agent, config) {
+  const compaction = typeof ctx?.get === 'function' ? ctx.get('compaction') : undefined
+  if (compaction === undefined || compaction === null || typeof compaction.compactNow !== 'function') return false
+  if (agent === undefined || agent === null) return false
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), config.timeoutMs)
+  try {
+    await compaction.compactNow(agent, controller.signal)
+    return true
+  } catch (error) {
+    try {
+      ctx?.logger?.warn?.('[dsh-project] compact before tidy failed: %s', error instanceof Error ? error.message : String(error))
+    } catch {
+      // 日志失败不算故障
+    }
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** 从模型输出里挖出 JSON；前面的解释和 ```json 围栏都容忍。 */
 export function parseStatusText(text) {
   const start = text.indexOf('{')
@@ -543,6 +573,8 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     error.code = 'tidy/no-model'
     throw error
   }
+  // 固定先压再抽：compact 留下的摘要就是整体观点，状态只在这上面做。
+  await compactFirst(ctx, agent, config)
   const transcript = transcriptOf(session, config.maxSourceChars)
   if (transcript.trim() === '') {
     const error = new Error('当前会话还没有可整理的内容')

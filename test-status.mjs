@@ -43,16 +43,16 @@ const MODEL_OUTPUT = [
   '```',
 ].join('\n')
 
-async function bench({ modelOutput = MODEL_OUTPUT, target } = {}) {
+async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessages, compaction } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'dsh-project-'))
   const session = {
     id: SESSION_ID,
     header: { id: SESSION_ID, cwd },
-    deriveMessages: () => [
+    deriveMessages: () => (inputMessages ?? [
       { role: 'user', content: [{ type: 'text', text: '目标是把 mark2 的海外营销跑起来' }] },
       { role: 'assistant', content: [{ type: 'tool-call', id: 't1' }, { type: 'text', text: '先改落地页' }] },
       { role: 'user', content: [{ type: 'text', text: '渠道 B 否掉，只做 A' }] },
-    ],
+    ]),
     requestHeader: () => ({ config: target }),
   }
   const agent = { session, options: target ?? {} }
@@ -63,6 +63,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target } = {}) {
     sessions: { get: (id) => (id === SESSION_ID ? session : undefined) },
     agents: { get: (id) => (id === SESSION_ID ? agent : undefined) },
     webServer: { register: (route) => { routes.push(route); return () => {} } },
+    compaction,
     llm: {
       async *stream(options) {
         prompts.push(options)
@@ -297,6 +298,47 @@ async function exists(path) {
   assert.match(clipped, /中略/)
   assert.deepEqual(normalizeStatus({ doing: ['a', '', 3], todo: 'x' }).doing, ['a'])
   assert.throws(() => normalizeStatus([]))
+}
+
+// 6. 先 compact 再抽状态：状态从压缩摘要上抽，流水账原文不进提示词。
+{
+  let compacted = 0
+  const long = '这段是逐句流水账。'.repeat(1500)
+  const messages = [{ role: 'user', content: [{ type: 'text', text: long }] }]
+  const b = await bench({
+    target: { provider: 'p', model: 'm' },
+    messages,
+    compaction: {
+      async compactNow() {
+        compacted += 1
+        messages.splice(0, messages.length, {
+          role: 'user',
+          source: { kind: 'compact-checkpoint' },
+          content: [{ type: 'text', text: '早期对话摘要：只留结论，流水账不保留。' }],
+        })
+      },
+    },
+  })
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(compacted, 1, '长会话应该触发一次 compact')
+  const prompt = b.prompts[0].messages[0].content[0].text
+  assert.match(prompt, /更早对话的摘要: 早期对话摘要/)
+  assert.doesNotMatch(prompt, /逐句流水账/, '压缩后的原文不该再进提示词')
+  await b.cleanup()
+}
+
+// 7. 固定先压：短会话也走 compact；没东西可压（null）就照常抽。
+{
+  let compacted = 0
+  const b = await bench({
+    target: { provider: 'p', model: 'm' },
+    compaction: { async compactNow() { compacted += 1; return null } },
+  })
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(compacted, 1, '每次整理都先调 compact')
+  await b.cleanup()
 }
 
 console.log('dsh-project host: all checks passed')
