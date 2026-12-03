@@ -54,6 +54,7 @@ const checks = [
   ['keeps the new-todo action icon-only', /aria-label': t\('todoNewTitle'\)/],
   ['marks the todo whose session is open in the main view', /dwc-todo-item' \+ \(isCurrent/],
   ['keeps the card meta line on one row', /dwc-todo-item-meta\{[^}]*white-space:nowrap/],
+  ['skips Enter while the input method is composing', /event\.isComposing === true/],
   ['uses a one-unit scope label', /todoScopeOne/],
   ['reads the open session from the main-view retain count', /retainedBy\.mainView/],
   ['shows the session last activity on each todo row', /todoLastActive/],
@@ -69,6 +70,9 @@ for (const [name, pattern] of checks) {
   assert.match(source, pattern, name)
   console.log('ok   ' + name)
 }
+
+assert.equal((source.match(/imeComposing\(titleInput\)/g) ?? []).length, 2, 'both todo dialogs guard IME Enter')
+console.log('ok   both todo dialogs guard IME Enter')
 
 assert.doesNotMatch(source, /sidebarRightTabs|sidebar\.right\.pane\.tab|openTab\(/, 'must not use the sidebar tab system')
 assert.doesNotMatch(source, /createPortal|aria-modal|dwc-overlay/, 'must not build a masked modal or portal')

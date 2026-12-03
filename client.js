@@ -1872,6 +1872,26 @@ window.__ModuleLoader__.load({
       return { scope: scope }
     }
 
+    /**
+     * 输入法组词时的回车是确认候选词，不能当提交。除了 isComposing / keyCode 229，
+     * 还要挡住 Safari 在 compositionend 之后 10ms 内补发的那个 Enter。
+     */
+    function imeComposing(input) {
+      var state = { active: false, until: 0 }
+      input.addEventListener('compositionstart', function () { state.active = true })
+      input.addEventListener('compositionend', function () {
+        state.active = false
+        state.until = Date.now() + 10
+      })
+      input.addEventListener('blur', function () {
+        state.active = false
+        state.until = 0
+      })
+      return function (event) {
+        return state.active || Date.now() < state.until || event.isComposing === true || event.keyCode === 229
+      }
+    }
+
     function todoCreateDialog(t, services, refresh) {
       var ui = todoDialogShell(t, t('todoNewTitle'))
       var titleField = tidyEl('label', 'dwc-todo-field')
@@ -1896,11 +1916,12 @@ window.__ModuleLoader__.load({
       ui.foot.appendChild(confirm)
 
       titleInput.focus()
+      var composing = imeComposing(titleInput)
       titleInput.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          submit()
-        }
+        // 组词中的回车留给输入法，别顺手把待办提交了。
+        if (event.key !== 'Enter' || composing(event)) return
+        event.preventDefault()
+        submit()
       })
       confirm.addEventListener('click', submit)
 
@@ -2022,11 +2043,12 @@ window.__ModuleLoader__.load({
 
       titleInput.focus()
       titleInput.select()
+      var composing = imeComposing(titleInput)
       titleInput.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          submit()
-        }
+        // 组词中的回车留给输入法，别顺手把待办提交了。
+        if (event.key !== 'Enter' || composing(event)) return
+        event.preventDefault()
+        submit()
       })
       confirm.addEventListener('click', submit)
 
