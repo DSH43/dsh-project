@@ -39,31 +39,28 @@ const DEFAULT_TODO_DIR = join(homedir(), '.dsh', 'dsh-project', 'todos')
 const TODO_WORK_NAME = 'work'
 /** 共用目录注册成的工作区标题；侧栏里所有待办会话挂在这个组下。 */
 const TODO_WORKSPACE_TITLE = 'todos'
-const DEFAULT_MAX_SOURCE_CHARS = 160000
+const DEFAULT_MAX_SOURCE_CHARS = 60000
 const DEFAULT_MAX_TOKENS = 8192
 const DEFAULT_TIMEOUT_MS = 120000
 const MAX_SCOPE_ITEMS = 16
 const MAX_SCOPE_LENGTH = 500
 
 const INSTRUCTION = [
-  '你是项目状态记录员。下面是一段工作对话，请把它压缩成一份项目状态 JSON。',
-  '只输出 JSON，不要解释，不要代码块。',
+  '你是项目状态记录员。下面是一段工作对话，把它压成一份项目状态 JSON。只输出 JSON，不要解释，不要代码块。',
   '',
-  '字段要求：',
-  '- summary：给用户看的接续摘要，100-200 字，一段连贯的话：上一轮在做什么、得出了什么结论、现在停在哪。必填；上一版状态里没有这一项也要写，不要照抄旧的。',
-  '- goal：项目目标，一句话；不明确就写当前在做的事。',
-  '- state：当前进展，一句话。',
-  '- doing：正在做的事，字符串数组，最多 5 条。',
-  '- todo：待办，字符串数组，最多 8 条。',
-  '- decisions：当前仍然有效的决策，数组，每项 {"text":"…","why":"…"}；被否掉的方案不要写。',
-  '- rules：必须遵守的规则，字符串数组，最多 8 条。',
-  '- next：下一步做什么，一句话。',
-  '- scope：这个待办真正要读写的绝对路径（文件或目录），字符串数组，最多 16 条。只写对话里明确出现过、或者你确定要反复访问的路径；不确定就不写，不要编。',
+  '只留现在仍然成立的结论，不要把过程还原一遍：不复述聊了什么、不按时间顺序记流水账、',
+  '不写已经做完的事、不写例子和原话。字段填不满就空着，不要为了凑数编内容。',
+  '旧状态里已经过时的内容删掉，仍然有效的才保留。',
   '',
-  '纪律：',
-  '- 只记录改变判断的事实和仍然有效的结论。',
-  '- 讨论过程、被否定的方案、一次性的琐事都不要写。',
-  '- 已知的旧状态如果仍然有效就保留，过时就删掉。',
+  '字段要求（都往短里写）：',
+  '- summary：给用户看的接续摘要，80-150 字，一段连贯的话：上一轮在做什么、结论是什么、停在哪。必填；上一版没有这一项也要写，不要照抄旧的。',
+  '- goal：项目目标，一句话，不超过 40 字；不明确就写当前在做的事。',
+  '- state：当前结论，一句话，不超过 60 字：现在处于什么状态、卡在哪或做到哪。',
+  '- todo：还没做完的事，最多 3 条，每条不超过 40 字；没有就空数组。',
+  '- decisions：仍然有效的决策，最多 5 条，每项 {"text":"…","why":"…"}，各不超过 60 字；被否掉的不写。',
+  '- rules：必须遵守的规则，最多 5 条，每条不超过 40 字。',
+  '- next：下一步做什么，一句话，不超过 40 字。',
+  '- scope：这个待办真正要读写的绝对路径（文件或目录），最多 16 条。只写对话里明确出现过、或者你确定要反复访问的路径；不确定就不写。',
 ].join('\n')
 
 /**
@@ -423,28 +420,28 @@ export function normalizeStatus(value) {
   const decisions = []
   if (Array.isArray(value.decisions)) {
     for (const entry of value.decisions) {
-      if (decisions.length >= 10) break
+      if (decisions.length >= 5) break
       if (typeof entry === 'string') {
-        const item = text(entry, 300)
+        const item = text(entry, 120)
         if (item !== '') decisions.push({ text: item, why: '' })
         continue
       }
       if (entry === null || typeof entry !== 'object') continue
-      const item = text(entry.text, 300)
+      const item = text(entry.text, 120)
       if (item === '') continue
-      decisions.push({ text: item, why: text(entry.why, 300) })
+      decisions.push({ text: item, why: text(entry.why, 120) })
     }
   }
   return {
     project: text(value.project, 120),
-    summary: text(value.summary, 500),
-    goal: text(value.goal, 500),
-    state: text(value.state, 500),
-    doing: list(value.doing, 5, 200),
-    todo: list(value.todo, 8, 200),
+    summary: text(value.summary, 300),
+    goal: text(value.goal, 200),
+    state: text(value.state, 300),
+    doing: list(value.doing, 3, 120),
+    todo: list(value.todo, 3, 120),
     decisions,
-    rules: list(value.rules, 8, 200),
-    next: text(value.next, 500),
+    rules: list(value.rules, 5, 120),
+    next: text(value.next, 200),
     scope: normalizeScope(value.scope),
     updatedAt: typeof value.updatedAt === 'string' && value.updatedAt !== ''
       ? value.updatedAt.slice(0, 40)

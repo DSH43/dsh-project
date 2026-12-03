@@ -5,7 +5,7 @@
 | 层 | 文件 | 谁写 | 作用 |
 | --- | --- | --- | --- |
 | 上下文 | `<workspace>/.dsh/context.md` | 人 | 稳定背景：这是什么、要交付什么、边界在哪 |
-| 状态 | `<session cwd>/.dsh/status/<sessionId>.json` | `/tidy` | 动态进展：目标、当前、在做、待办、决策、规则、下一步 |
+| 状态 | `<session cwd>/.dsh/status/<sessionId>.json` | `/tidy` | 结论状态：目标、当前、待办、决策、规则、下一步 |
 | 待办 | `~/.dsh/dsh-project/todos/<id>.json` | 用户 + `/tidy` | 一个工作项：标题、状态、会话、文件范围 |
 | 动作 | — | 用户 | `/tidy` 整理当前会话，换到新会话，删旧会话 |
 
@@ -125,7 +125,7 @@ dsh 版本会退回侧栏底部的「待办」开关。
     maxChars: 12000              # 上下文注入上限（字符）
     statusDir: .dsh/status       # 相对会话 cwd，一会话一份
     todoDir: /Users/you/.dsh/dsh-project/todos  # 待办全局目录（绝对路径）
-    maxSourceChars: 160000       # compact 失败退路：送去模型整理的对话上限
+    maxSourceChars: 60000        # compact 失败退路：送去模型整理的对话上限
     maxTokens: 8192              # 整理输出上限，推理占用输出额度，留足
     timeoutMs: 120000            # 模型调用超时，超时按失败处理，不写盘
 ```
