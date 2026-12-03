@@ -2552,6 +2552,11 @@ window.__ModuleLoader__.load({
               return
             }
             // 状态已经写成，从这里起出错不能再删旧会话。
+            // 接续消息用落盘后的状态：服务端可能补了模型漏写的摘要。
+            var committedStatus = committed.data !== undefined && committed.data !== null
+              && committed.data.status !== undefined && committed.data.status !== null
+              ? committed.data.status
+              : status
             // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
             tidyListSession(sessions, newId).then(function () {
               try {
@@ -2572,7 +2577,7 @@ window.__ModuleLoader__.load({
               }
               setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
               // 切过去之后补一句接续说明，别留一条纯白板。
-              tidyHandoff(sessions, newId, status, t)
+              tidyHandoff(sessions, newId, committedStatus, t)
               // commit 已经把归属会话换掉了，列表立刻刷新，别等删除结果。
               if (typeof refresh === 'function') refresh()
             })

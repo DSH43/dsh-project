@@ -50,7 +50,7 @@ const INSTRUCTION = [
   '只输出 JSON，不要解释，不要代码块。',
   '',
   '字段要求：',
-  '- summary：给用户看的接续摘要，100-200 字，一段连贯的话：上一轮在做什么、得出了什么结论、现在停在哪。',
+  '- summary：给用户看的接续摘要，100-200 字，一段连贯的话：上一轮在做什么、得出了什么结论、现在停在哪。必填；上一版状态里没有这一项也要写，不要照抄旧的。',
   '- goal：项目目标，一句话；不明确就写当前在做的事。',
   '- state：当前进展，一句话。',
   '- doing：正在做的事，字符串数组，最多 5 条。',
@@ -66,11 +66,19 @@ const INSTRUCTION = [
   '- 已知的旧状态如果仍然有效就保留，过时就删掉。',
 ].join('\n')
 
-/** 去掉摘要后的状态副本：摘要每次重写，不作为下一版的输入。 */
-function withoutSummary(status) {
-  const { summary, ...rest } = status
-  void summary
-  return rest
+/**
+ * 交给模型的上一版状态：摘要清空但保留键。
+ * 删掉这个键，模型会照着旧键输出，把 summary 漏了（待办整理必带上一版，所以每次都中招）。
+ */
+function previousForPrompt(status) {
+  return { ...status, summary: '' }
+}
+
+/** summary 漏掉时用当前进展兜底，接续那句话不能空着。 */
+function derivedSummary(status) {
+  const head = status.state !== '' ? status.state : status.goal
+  const tail = status.next === '' ? '' : `下一步：${status.next}`
+  return [head, tail].filter(part => part !== '').join('；').slice(0, 500)
 }
 
 function positiveInt(value, fallback) {
@@ -549,7 +557,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
   }
   const project = previous?.project || previous?.title || basename(cwd)
   // 摘要永远按这轮对话重写：把旧的带进去，模型多半会照抄一份过期的。
-  const previousBody = previous === undefined ? undefined : withoutSummary(previous)
+  const previousBody = previous === undefined ? undefined : previousForPrompt(previous)
   const prompt = [
     INSTRUCTION,
     '',
@@ -558,6 +566,8 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     '',
     '对话：',
     transcript,
+    '',
+    '输出前自查：summary 必须是一段 100-200 字的接续摘要，写清上一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
   ].join('\n')
 
   let text = ''
@@ -602,6 +612,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
   if (parsed.scope.length === 0 && Array.isArray(previous?.scope) && previous.scope.length > 0) {
     parsed.scope = normalizeScope(previous.scope)
   }
+  if (parsed.summary === '') parsed.summary = derivedSummary(parsed)
   parsed.updatedAt = new Date().toISOString()
   return { status: parsed, transcript }
 }
@@ -836,6 +847,7 @@ async function handleCommit(ctx, req, res, config) {
     send(res, 400, { code: 'tidy/invalid-status', error: error instanceof Error ? error.message : 'invalid status' })
     return
   }
+  if (status.summary === '') status.summary = derivedSummary(status)
   status.updatedAt = new Date().toISOString()
 
   // 待办按自己的记录校验，不要求旧会话还活着：预览看久了，会话可能已经被回收。

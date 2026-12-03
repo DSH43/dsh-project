@@ -55,6 +55,7 @@ const checks = [
   ['marks the todo whose session is open in the main view', /dwc-todo-item' \+ \(isCurrent/],
   ['keeps the card meta line on one row', /dwc-todo-item-meta\{[^}]*white-space:nowrap/],
   ['skips Enter while the input method is composing', /event\.isComposing === true/],
+  ['hands off the committed status, not the preview draft', /tidyHandoff\(sessions, newId, committedStatus/],
   ['uses a one-unit scope label', /todoScopeOne/],
   ['reads the open session from the main-view retain count', /retainedBy\.mainView/],
   ['shows the session last activity on each todo row', /todoLastActive/],

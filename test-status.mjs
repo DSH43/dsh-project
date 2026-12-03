@@ -122,6 +122,7 @@ async function exists(path) {
   assert.deepEqual(res.payload.status.decisions[0], { text: '渠道只做 A', why: 'B 的转化太差' })
   assert.deepEqual(res.payload.status.decisions[1], { text: '保留邮件列表', why: '' })
   assert.equal(res.payload.status.updatedAt.startsWith('2000-01-01'), false)
+  assert.equal(res.payload.status.summary, '落地页改版中；下一步：等素材，先写定价页', '模型漏掉摘要时用当前进展兜底')
   assert.equal(b.prompts.length, 1)
   assert.equal(b.prompts[0].provider, 'p')
   assert.match(b.prompts[0].messages[0].content[0].text, /用户: 渠道 B 否掉/)
@@ -146,6 +147,7 @@ async function exists(path) {
   assert.equal(committed.status, 200, JSON.stringify(committed.payload))
   const saved = JSON.parse(await readFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), 'utf8'))
   assert.equal(saved.project, 'mark2')
+  assert.equal(saved.summary, '落地页改版中；下一步：写定价页', 'commit 也要补上漏掉的摘要')
   assert.equal(saved.rules[0], '不碰生产环境')
 
   const read = await b.call('/plugins/dsh-project/status/read', { sessionId: SESSION_ID })
@@ -237,6 +239,9 @@ async function exists(path) {
   const planPrompt = b.prompts[0].messages[0].content[0].text
   assert.match(planPrompt, /加 todo 模式/)
   assert.match(planPrompt, /上一版状态/)
+  // 上一版必须带 summary 这个键：删掉它，模型会照着旧键输出，待办每次都漏摘要。
+  assert.match(planPrompt, /"summary": ""/)
+  assert.equal(plan.payload.status.summary, '落地页改版中；下一步：等素材，先写定价页')
 
   const committed = await b.call('/plugins/dsh-project/status/commit', {
     sessionId: SESSION_ID,
