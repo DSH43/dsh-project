@@ -334,6 +334,7 @@ async function exists(path) {
   const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
   assert.equal(res.status, 200, JSON.stringify(res.payload))
   assert.equal(compacted, 1, '长会话应该触发一次 compact')
+  assert.equal(res.payload.compacted, '', '压缩成功时不带跳过原因')
   const prompt = b.prompts[0].messages[0].content[0].text
   assert.match(prompt, /更早对话的摘要: 早期对话摘要/)
   assert.doesNotMatch(prompt, /逐句流水账/, '压缩后的原文不该再进提示词')
@@ -350,6 +351,7 @@ async function exists(path) {
   const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
   assert.equal(res.status, 200, JSON.stringify(res.payload))
   assert.equal(compacted, 1, '每次整理都先调 compact')
+  assert.equal(res.payload.compacted, 'nothing', '没东西可压时把原因带回来')
   await b.cleanup()
 }
 

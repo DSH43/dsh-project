@@ -544,20 +544,24 @@ function modelTarget(agent) {
  */
 async function compactFirst(ctx, agent, config) {
   const compaction = typeof ctx?.get === 'function' ? ctx.get('compaction') : undefined
-  if (compaction === undefined || compaction === null || typeof compaction.compactNow !== 'function') return false
-  if (agent === undefined || agent === null) return false
+  if (compaction === undefined || compaction === null || typeof compaction.compactNow !== 'function') {
+    return 'unavailable'
+  }
+  if (agent === undefined || agent === null) return 'no-agent'
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), config.timeoutMs)
   try {
-    await compaction.compactNow(agent, controller.signal)
-    return true
+    const result = await compaction.compactNow(agent, controller.signal)
+    // null 表示没有可压的范围，不算失败。
+    return result === null ? 'nothing' : ''
   } catch (error) {
+    const reason = error?.code !== undefined ? String(error.code) : (error instanceof Error ? error.message : String(error))
     try {
-      ctx?.logger?.warn?.('[dsh-project] compact before tidy failed: %s', error instanceof Error ? error.message : String(error))
+      ctx?.logger?.warn?.('[dsh-project] compact before tidy failed: %s', reason)
     } catch {
       // 日志失败不算故障
     }
-    return false
+    return 'failed:' + reason
   } finally {
     clearTimeout(timer)
   }
@@ -583,7 +587,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     throw error
   }
   // 固定先压再抽：compact 留下的摘要就是整体观点，状态只在这上面做。
-  await compactFirst(ctx, agent, config)
+  const compacted = await compactFirst(ctx, agent, config)
   const transcript = transcriptOf(session, config.maxSourceChars)
   if (transcript.trim() === '') {
     const error = new Error('当前会话还没有可整理的内容')
@@ -616,7 +620,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     attempt = await runStatusModel(llm, target, session, prompt, config.maxTokens, config.timeoutMs)
   } catch (error) {
     // 超时不再干等第二次：有上一版就沿用它，没有就拼一段草稿，总之别卡死。
-    if (error?.code === 'tidy/timeout') return { ...fallbackStatus(previous, project, transcript, 'timeout'), transcript }
+    if (error?.code === 'tidy/timeout') return { ...fallbackStatus(previous, project, transcript, 'timeout'), transcript, compacted }
     throw error
   }
   // 输出额度被推理吃掉：加一倍预算再要一次，通常就够写到 JSON 结尾了。
@@ -640,7 +644,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     parsed = normalizeStatus(parseStatusText(attempt.text))
   } catch {
     // 输出被截断/解析不了不直接报死：降级成草稿，预览里能改。
-    return { ...fallbackStatus(previous, project, transcript, 'truncated'), transcript }
+    return { ...fallbackStatus(previous, project, transcript, 'truncated'), transcript, compacted }
   }
   parsed.project = parsed.project || project
   // 模型偶尔会漏掉 scope：上一版还在用的路径不能因为一次输出缺失就丢。
@@ -649,7 +653,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
   }
   if (parsed.summary === '') parsed.summary = derivedSummary(parsed)
   parsed.updatedAt = new Date().toISOString()
-  return { status: parsed, transcript }
+  return { status: parsed, transcript, compacted }
 }
 
 /** 跑一次模型；超时转成 tidy/timeout，其它错误原样抛。 */
@@ -904,13 +908,15 @@ async function handlePlan(ctx, req, res, config) {
     ? todo
     : (await readStatusFile(target.cwd, config, target.session.id)).status
   try {
-    const { status, transcript, degraded } = await generateStatus(ctx, target.agent, target.session, target.cwd, before, config)
+    const { status, transcript, degraded, compacted } = await generateStatus(ctx, target.agent, target.session, target.cwd, before, config)
     send(res, 200, {
       ok: true,
       status,
       previous: before ?? null,
       // 模型没给出可用状态、沿用了上一版时告诉客户端，预览里挂一条提示。
       degraded: degraded ?? null,
+      // compact 没跑成时的原因，调试和降级提示都用得上。
+      compacted: compacted ?? '',
       sourceChars: transcript.length,
       // 待办也报自己的 workspaceId：整理要换会话，新会话得开在同一个工作区里，
       // 否则又回到「空会话要求选文件夹」那条路。

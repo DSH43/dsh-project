@@ -104,6 +104,7 @@ window.__ModuleLoader__.load({
         tidyDegradedTimeout: '模型这次超时了，先沿用上一版状态；可以直接改再确认。',
         tidyDegradedTruncated: '模型输出被截断，先沿用上一版状态；可以直接改再确认。',
         tidyDegradedFallback: '模型这次没整理出状态，先放一段对话原文摘要；请检查或直接改，再确认。',
+        tidyCompactSkipped: '（compact 没跑：{reason}）',
         tidyConfirm: '整理并换会话',
         tidyInvalidJson: 'JSON 解析失败：{message}',
         tidyPlanFailed: '生成状态失败：{message}',
@@ -254,6 +255,7 @@ window.__ModuleLoader__.load({
         tidyDegradedTimeout: 'The model timed out, so the previous status is shown; edit it before confirming.',
         tidyDegradedTruncated: 'The model output was truncated, so the previous status is shown; edit it before confirming.',
         tidyDegradedFallback: 'The model did not produce a status, so a raw excerpt is shown; review or edit it before confirming.',
+        tidyCompactSkipped: ' (compaction skipped: {reason})',
         tidyConfirm: 'Tidy and switch',
         tidyInvalidJson: 'Invalid JSON: {message}',
         tidyPlanFailed: 'Could not generate status: {message}',
@@ -2299,7 +2301,7 @@ window.__ModuleLoader__.load({
       return box
     }
 
-    function tidyPreview(status, previous, t, onConfirm, degraded) {
+    function tidyPreview(status, previous, t, onConfirm, degraded, compacted) {
       var ui = tidyOpen(t)
       ui.body.textContent = ''
       ui.foot.textContent = ''
@@ -2309,7 +2311,11 @@ window.__ModuleLoader__.load({
         var degradeKey = degraded === 'timeout'
           ? 'tidyDegradedTimeout'
           : (degraded === 'fallback' ? 'tidyDegradedFallback' : 'tidyDegradedTruncated')
-        ui.body.appendChild(tidyEl('div', 'dst-note', t(degradeKey)))
+        var degradeText = t(degradeKey)
+        if (typeof compacted === 'string' && compacted !== '') {
+          degradeText += t('tidyCompactSkipped', { reason: compacted })
+        }
+        ui.body.appendChild(tidyEl('div', 'dst-note', degradeText))
       }
       var review = tidyEl('div', 'dst-review')
       review.appendChild(tidyDiff(previous, status, t))
@@ -2602,7 +2608,7 @@ window.__ModuleLoader__.load({
             window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
           })
         }
-      })
+      }, result.data.compacted)
     }
 
     return {
