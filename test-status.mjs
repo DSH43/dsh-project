@@ -1,11 +1,11 @@
 /** dsh-project host 半的单元测试：假 ctx + 假 HTTP + 假 LLM，验证生成、落盘、读回、提示词注入。 */
 
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 
-const { installStatus, parseStatusText, transcriptOf, normalizeStatus } = await import('./status.js')
+const { installStatus, parseStatusText, transcriptOf, normalizeScope, normalizeStatus } = await import('./status.js')
 
 const SESSION_ID = 'session-tidy-1'
 
@@ -43,7 +43,7 @@ const MODEL_OUTPUT = [
   '```',
 ].join('\n')
 
-async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessages, compaction } = {}) {
+async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessages, compaction, script } = {}) {
   const cwd = await mkdtemp(join(tmpdir(), 'dsh-project-'))
   const session = {
     id: SESSION_ID,
@@ -67,6 +67,12 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
     llm: {
       async *stream(options) {
         prompts.push(options)
+        const step = script === undefined ? undefined : script.shift()
+        if (step !== undefined && step.kind === 'max-tokens') {
+          if (typeof step.text === 'string') yield { type: 'text-delta', index: 0, text: step.text }
+          yield { type: 'finish', reason: { kind: 'max-tokens' } }
+          return
+        }
         yield { type: 'block-start', index: 0, blockType: 'text' }
         yield { type: 'text-delta', index: 0, text: modelOutput }
         yield { type: 'finish', reason: { kind: 'stop' } }
@@ -297,6 +303,12 @@ async function exists(path) {
   assert.ok(clipped.length < long.length)
   assert.match(clipped, /中略/)
   assert.deepEqual(normalizeStatus({ doing: ['a', '', 3], todo: 'x' }).doing, ['a'])
+  // 范围只留目录：文件并到父目录，目录原样保留。
+  const scopeDir = await mkdtemp(join(tmpdir(), 'dsh-scope-'))
+  const scopeFile = join(scopeDir, 'note.md')
+  await writeFile(scopeFile, 'x')
+  assert.deepEqual(normalizeScope([scopeFile, scopeDir, scopeFile]), [scopeDir])
+  await rm(scopeDir, { recursive: true, force: true })
   assert.throws(() => normalizeStatus([]))
 }
 
@@ -338,6 +350,52 @@ async function exists(path) {
   const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
   assert.equal(res.status, 200, JSON.stringify(res.payload))
   assert.equal(compacted, 1, '每次整理都先调 compact')
+  await b.cleanup()
+}
+
+// 8. 输出被 maxTokens 截断：先加预算重试，成功就正常返回。
+{
+  const b = await bench({
+    target: { provider: 'p', model: 'm' },
+    script: [{ kind: 'max-tokens', text: '{"goal":' }],
+  })
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(b.prompts.length, 2, '截断后重试一次')
+  assert.equal(b.prompts[1].maxTokens >= 32768, true, '重试放大输出预算')
+  assert.equal(res.payload.degraded, null)
+  assert.equal(res.payload.status.summary, '落地页改版中；下一步：等素材，先写定价页')
+  await b.cleanup()
+}
+
+// 9. 两次都截断：有上一版就沿用，并告诉客户端 degraded。
+{
+  const b = await bench({
+    target: { provider: 'p', model: 'm' },
+    script: [{ kind: 'max-tokens' }, { kind: 'max-tokens' }],
+  })
+  await mkdir(join(b.cwd, '.dsh/status'), { recursive: true })
+  await writeFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), JSON.stringify({
+    project: 'mark2', goal: '旧目标', state: '旧进展', next: '旧下一步',
+  }))
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(res.payload.degraded, 'truncated')
+  assert.equal(res.payload.status.goal, '旧目标')
+  assert.equal(res.payload.status.summary, '旧进展；下一步：旧下一步')
+  await b.cleanup()
+}
+
+// 10. 没有上一版又不给状态：给一段原文草稿，不弹错误。
+{
+  const b = await bench({
+    target: { provider: 'p', model: 'm' },
+    script: [{ kind: 'max-tokens' }, { kind: 'max-tokens' }],
+  })
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  assert.equal(res.payload.degraded, 'fallback')
+  assert.notEqual(res.payload.status.summary, '')
   await b.cleanup()
 }
 

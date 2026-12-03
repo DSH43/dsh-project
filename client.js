@@ -101,6 +101,9 @@ window.__ModuleLoader__.load({
         tidyEdit: '编辑 JSON',
         tidyView: '退出编辑',
         tidyCancel: '取消',
+        tidyDegradedTimeout: '模型这次超时了，先沿用上一版状态；可以直接改再确认。',
+        tidyDegradedTruncated: '模型输出被截断，先沿用上一版状态；可以直接改再确认。',
+        tidyDegradedFallback: '模型这次没整理出状态，先放一段对话原文摘要；请检查或直接改，再确认。',
         tidyConfirm: '整理并换会话',
         tidyInvalidJson: 'JSON 解析失败：{message}',
         tidyPlanFailed: '生成状态失败：{message}',
@@ -126,8 +129,8 @@ window.__ModuleLoader__.load({
         todoTitleLabel: '标题',
         todoTitlePlaceholder: '这件待办要做成什么',
         todoScopeLabel: '工作范围',
-        todoScopePlaceholder: '一行一个绝对路径，文件或目录都行（可选）',
-        todoScopeHint: '写权限按目录授权；文件按父目录算。',
+        todoScopePlaceholder: '一行一个目录的绝对路径（可选）',
+        todoScopeHint: '只按目录授权；填文件会自动换成它所在的目录。',
         todoScopeInvalid: '范围只收绝对路径：{path}',
         todoCreate: '创建并打开',
         todoCreating: '创建中…',
@@ -165,8 +168,8 @@ window.__ModuleLoader__.load({
         todoDone: '已完成',
         todoDoneCount: '已完成 {n}',
         todoNoScope: '未设范围',
-        todoScopeOne: '{n} 个范围',
-        todoScopeCount: '{n} 个范围',
+        todoScopeOne: '{n} 个目录',
+        todoScopeCount: '{n} 个目录',
         todoCancel: '取消',
 
       },
@@ -248,6 +251,9 @@ window.__ModuleLoader__.load({
         tidyEdit: 'Edit JSON',
         tidyView: 'Done editing',
         tidyCancel: 'Cancel',
+        tidyDegradedTimeout: 'The model timed out, so the previous status is shown; edit it before confirming.',
+        tidyDegradedTruncated: 'The model output was truncated, so the previous status is shown; edit it before confirming.',
+        tidyDegradedFallback: 'The model did not produce a status, so a raw excerpt is shown; review or edit it before confirming.',
         tidyConfirm: 'Tidy and switch',
         tidyInvalidJson: 'Invalid JSON: {message}',
         tidyPlanFailed: 'Could not generate status: {message}',
@@ -273,8 +279,8 @@ window.__ModuleLoader__.load({
         todoTitleLabel: 'Title',
         todoTitlePlaceholder: 'What this todo should achieve',
         todoScopeLabel: 'Scope',
-        todoScopePlaceholder: 'One absolute path per line, file or directory (optional)',
-        todoScopeHint: 'Write access is granted per directory; a file grants its parent.',
+        todoScopePlaceholder: 'One absolute directory per line (optional)',
+        todoScopeHint: 'Access is granted per directory; a file path becomes its parent directory.',
         todoScopeInvalid: 'Scope only accepts absolute paths: {path}',
         todoCreate: 'Create and open',
         todoCreating: 'Creating…',
@@ -312,8 +318,8 @@ window.__ModuleLoader__.load({
         todoDone: 'Done',
         todoDoneCount: 'Done ({n})',
         todoNoScope: 'No scope',
-        todoScopeOne: '{n} path',
-        todoScopeCount: '{n} paths',
+        todoScopeOne: '{n} dir',
+        todoScopeCount: '{n} dirs',
         todoCancel: 'Cancel',
 
       },
@@ -2293,11 +2299,18 @@ window.__ModuleLoader__.load({
       return box
     }
 
-    function tidyPreview(status, previous, t, onConfirm) {
+    function tidyPreview(status, previous, t, onConfirm, degraded) {
       var ui = tidyOpen(t)
       ui.body.textContent = ''
       ui.foot.textContent = ''
       // 有上一版就只看差异：完整状态本来就在面板里，弹框里再抄一遍只是噪音。
+      // 模型没给出可用状态时沿用了上一版：先说清楚，别让人以为是新结果。
+      if (degraded) {
+        var degradeKey = degraded === 'timeout'
+          ? 'tidyDegradedTimeout'
+          : (degraded === 'fallback' ? 'tidyDegradedFallback' : 'tidyDegradedTruncated')
+        ui.body.appendChild(tidyEl('div', 'dst-note', t(degradeKey)))
+      }
       var review = tidyEl('div', 'dst-review')
       review.appendChild(tidyDiff(previous, status, t))
       if (!previous) review.appendChild(tidyRender(status, t))

@@ -39,10 +39,12 @@ const DEFAULT_TODO_DIR = join(homedir(), '.dsh', 'dsh-project', 'todos')
 const TODO_WORK_NAME = 'work'
 /** 共用目录注册成的工作区标题；侧栏里所有待办会话挂在这个组下。 */
 const TODO_WORKSPACE_TITLE = 'todos'
-const DEFAULT_MAX_SOURCE_CHARS = 60000
-const DEFAULT_MAX_TOKENS = 8192
+const DEFAULT_MAX_SOURCE_CHARS = 24000
+const DEFAULT_MAX_TOKENS = 16384
 const DEFAULT_TIMEOUT_MS = 120000
 const MAX_SCOPE_ITEMS = 16
+/** 单条消息送进提示词的上限：一条 compact 摘要也不能独占输入。 */
+const MAX_MESSAGE_CHARS = 6000
 const MAX_SCOPE_LENGTH = 500
 
 const INSTRUCTION = [
@@ -60,7 +62,7 @@ const INSTRUCTION = [
   '- decisions：仍然有效的决策，最多 5 条，每项 {"text":"…","why":"…"}，各不超过 60 字；被否掉的不写。',
   '- rules：必须遵守的规则，最多 5 条，每条不超过 40 字。',
   '- next：下一步做什么，一句话，不超过 40 字。',
-  '- scope：这个待办真正要读写的绝对路径（文件或目录），最多 16 条。只写对话里明确出现过、或者你确定要反复访问的路径；不确定就不写。',
+  '- scope：这个待办真正要读写的目录，绝对路径，最多 16 条。只写对话里明确出现过、或者你确定要反复访问的目录；不确定就不写，不要写单个文件。',
 ].join('\n')
 
 /**
@@ -173,14 +175,21 @@ export async function listStatusFiles(cwd, config) {
   }
 }
 
-/** 范围只收绝对路径；文件或目录都行，重复的去掉。 */
+/** 范围只收绝对路径的目录；填了文件就换成它所在的目录，重复的去掉。 */
 export function normalizeScope(value) {
   if (!Array.isArray(value)) return []
   const out = []
   for (const entry of value) {
     if (typeof entry !== 'string') continue
-    const item = entry.trim().slice(0, MAX_SCOPE_LENGTH)
+    let item = entry.trim().slice(0, MAX_SCOPE_LENGTH)
     if (item === '' || !isAbsolute(item)) continue
+    // 权限按目录发：填了文件就并到它所在的目录，范围里只留目录。
+    try {
+      if (statSync(item).isFile()) item = dirname(item)
+    } catch {
+      // 路径还不存在，当目录用
+    }
+    item = item.replace(/\/+$/, '') || '/'
     if (out.indexOf(item) >= 0) continue
     out.push(item)
     if (out.length >= MAX_SCOPE_ITEMS) break
@@ -490,8 +499,11 @@ export function transcriptOf(session, maxChars) {
   const messages = typeof session?.deriveMessages === 'function' ? session.deriveMessages() : []
   const lines = []
   for (const message of messages) {
-    const text = textOfMessage(message)
-    if (text === '') continue
+    const raw = textOfMessage(message)
+    if (raw === '') continue
+    const text = raw.length > MAX_MESSAGE_CHARS
+      ? raw.slice(0, MAX_MESSAGE_CHARS) + '…（这条太长，后面截掉）'
+      : raw
     // compact 留下的检查点是一条 user 消息，别让它冒充用户发言。
     const speaker = message?.source?.kind === 'compact-checkpoint'
       ? '更早对话的摘要'
@@ -596,19 +608,62 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     '对话：',
     transcript,
     '',
-    '输出前自查：summary 必须是一段 100-200 字的接续摘要，写清上一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
+    '输出前自查：summary 必须是一段 80-150 字的接续摘要，写清上一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
   ].join('\n')
 
+  let attempt
+  try {
+    attempt = await runStatusModel(llm, target, session, prompt, config.maxTokens, config.timeoutMs)
+  } catch (error) {
+    // 超时不再干等第二次：有上一版就沿用它，没有就拼一段草稿，总之别卡死。
+    if (error?.code === 'tidy/timeout') return { ...fallbackStatus(previous, project, transcript, 'timeout'), transcript }
+    throw error
+  }
+  // 输出额度被推理吃掉：加一倍预算再要一次，通常就够写到 JSON 结尾了。
+  if (attempt.failure?.kind === 'max-tokens') {
+    try {
+      const retry = await runStatusModel(
+        llm, target, session, prompt, Math.max(config.maxTokens * 2, 32768), config.timeoutMs,
+      )
+      if (retry.failure === undefined) attempt = retry
+    } catch {
+      // 重试也失败就按截断处理
+    }
+  }
+  if (attempt.failure !== undefined && attempt.failure.kind !== 'max-tokens') {
+    const error = new Error(`模型调用失败：${attempt.failure.kind}`)
+    error.code = 'tidy/llm'
+    throw error
+  }
+  let parsed
+  try {
+    parsed = normalizeStatus(parseStatusText(attempt.text))
+  } catch {
+    // 输出被截断/解析不了不直接报死：降级成草稿，预览里能改。
+    return { ...fallbackStatus(previous, project, transcript, 'truncated'), transcript }
+  }
+  parsed.project = parsed.project || project
+  // 模型偶尔会漏掉 scope：上一版还在用的路径不能因为一次输出缺失就丢。
+  if (parsed.scope.length === 0 && Array.isArray(previous?.scope) && previous.scope.length > 0) {
+    parsed.scope = normalizeScope(previous.scope)
+  }
+  if (parsed.summary === '') parsed.summary = derivedSummary(parsed)
+  parsed.updatedAt = new Date().toISOString()
+  return { status: parsed, transcript }
+}
+
+/** 跑一次模型；超时转成 tidy/timeout，其它错误原样抛。 */
+async function runStatusModel(llm, target, session, prompt, maxTokens, timeoutMs) {
   let text = ''
   let failure
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), config.timeoutMs)
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     for await (const chunk of llm.stream({
       provider: target.provider,
       model: target.model,
       messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
-      maxTokens: config.maxTokens,
+      maxTokens,
       sessionId: session.id,
       signal: controller.signal,
     })) {
@@ -620,7 +675,7 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     }
   } catch (error) {
     if (controller.signal.aborted) {
-      const timeout = new Error(`整理超时：${Math.round(config.timeoutMs / 1000)} 秒内模型没有返回`)
+      const timeout = new Error(`整理超时：${Math.round(timeoutMs / 1000)} 秒内模型没有返回`)
       timeout.code = 'tidy/timeout'
       throw timeout
     }
@@ -628,22 +683,34 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
   } finally {
     clearTimeout(timer)
   }
-  if (failure !== undefined) {
-    const error = failure.kind === 'max-tokens'
-      ? new Error('模型输出被 maxTokens 截断，调大 maxTokens 或缩短对话后重试')
-      : new Error(`模型调用失败：${failure.kind}`)
-    error.code = 'tidy/llm'
-    throw error
+  return { text, failure }
+}
+
+/**
+ * 模型这轮没给出可用状态：有上一版就沿用它，没有就把对话尾巴拼成一段能改的草稿。
+ * 宁可给一份不完美的、看得见可编辑的状态，也不弹一个死错误。
+ */
+function fallbackStatus(previous, project, transcript, reason) {
+  if (previous !== undefined) {
+    return { status: degradedStatus(previous, project), degraded: reason }
   }
-  const parsed = normalizeStatus(parseStatusText(text))
-  parsed.project = parsed.project || project
-  // 模型偶尔会漏掉 scope：上一版还在用的路径不能因为一次输出缺失就丢。
-  if (parsed.scope.length === 0 && Array.isArray(previous?.scope) && previous.scope.length > 0) {
-    parsed.scope = normalizeScope(previous.scope)
-  }
-  if (parsed.summary === '') parsed.summary = derivedSummary(parsed)
-  parsed.updatedAt = new Date().toISOString()
-  return { status: parsed, transcript }
+  const tail = transcript.slice(-600).trim()
+  const status = normalizeStatus({
+    project,
+    summary: tail.slice(-400),
+    state: tail.slice(-200),
+    updatedAt: new Date().toISOString(),
+  })
+  return { status, degraded: 'fallback' }
+}
+
+/** 模型这轮没产出可用状态时，沿上一版继续：摘要有就重写，没有就用当前结论兜底。 */
+function degradedStatus(previous, project) {
+  const status = normalizeStatus({ ...previous, summary: '' })
+  status.project = status.project || project
+  status.summary = derivedSummary(status) || (typeof previous?.summary === 'string' ? previous.summary : '')
+  status.updatedAt = new Date().toISOString()
+  return status
 }
 
 /** 原子写一份 JSON：先写临时文件再 rename。 */
@@ -837,11 +904,13 @@ async function handlePlan(ctx, req, res, config) {
     ? todo
     : (await readStatusFile(target.cwd, config, target.session.id)).status
   try {
-    const { status, transcript } = await generateStatus(ctx, target.agent, target.session, target.cwd, before, config)
+    const { status, transcript, degraded } = await generateStatus(ctx, target.agent, target.session, target.cwd, before, config)
     send(res, 200, {
       ok: true,
       status,
       previous: before ?? null,
+      // 模型没给出可用状态、沿用了上一版时告诉客户端，预览里挂一条提示。
+      degraded: degraded ?? null,
       sourceChars: transcript.length,
       // 待办也报自己的 workspaceId：整理要换会话，新会话得开在同一个工作区里，
       // 否则又回到「空会话要求选文件夹」那条路。
