@@ -10,7 +10,7 @@
  */
 
 import { readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
 import { randomBytes } from 'node:crypto'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, normalize, sep } from 'node:path'
@@ -22,7 +22,9 @@ const READ_ROUTE = BASE_PATH + '/status/read'
 const TODO_LIST_ROUTE = BASE_PATH + '/todos/list'
 const TODO_PREPARE_ROUTE = BASE_PATH + '/todos/prepare'
 const TODO_CREATE_ROUTE = BASE_PATH + '/todos/create'
+const TODO_EDIT_ROUTE = BASE_PATH + '/todos/edit'
 const TODO_CLOSE_ROUTE = BASE_PATH + '/todos/close'
+const TODO_DELETE_ROUTE = BASE_PATH + '/todos/delete'
 const TODO_BIND_ROUTE = BASE_PATH + '/todos/bind'
 const MAX_BODY_BYTES = 1024 * 1024
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
@@ -33,6 +35,10 @@ const SECTION_ORDER = 120
 
 const DEFAULT_STATUS_DIR = '.dsh/status'
 const DEFAULT_TODO_DIR = join(homedir(), '.dsh', 'dsh-project', 'todos')
+/** 所有待办共用这一个草稿目录，不按待办 id 分目录。 */
+const TODO_WORK_NAME = 'work'
+/** 共用目录注册成的工作区标题；侧栏里所有待办会话挂在这个组下。 */
+const TODO_WORKSPACE_TITLE = 'todos'
 const DEFAULT_MAX_SOURCE_CHARS = 160000
 const DEFAULT_MAX_TOKENS = 8192
 const DEFAULT_TIMEOUT_MS = 120000
@@ -182,9 +188,156 @@ function todoPath(config, id) {
   return join(config.todoDir, id + '.json')
 }
 
-/** 这条 todo 的草稿目录：会话 cwd 用它，不参与“这是哪个项目”的判断。 */
-export function todoWorkDir(config, id) {
-  return join(config.todoDir, id, 'work')
+/** 所有待办共用的草稿目录：会话 cwd 用它，不按待办分目录。 */
+export function todoWorkDir(config) {
+  return join(config.todoDir, TODO_WORK_NAME)
+}
+
+/** 共用目录的真实路径；目录不在就返回空串。 */
+function realTodoWorkDir(config) {
+  try {
+    return realpathSync.native(todoWorkDir(config))
+  } catch {
+    return ''
+  }
+}
+
+/** 建出共用目录并返回真实路径；建不出来就退回原路径。 */
+async function ensureTodoWorkDir(config) {
+  const cwd = todoWorkDir(config)
+  try {
+    await mkdir(cwd, { recursive: true })
+    return realpathSync.native(cwd)
+  } catch {
+    return cwd
+  }
+}
+
+/** workspaceRegistry 是可选的：没这个服务时待办退回到「只建目录」，不阻断创建。 */
+function workspaceRegistryOf(ctx) {
+  try {
+    const registry = typeof ctx?.get === 'function' ? ctx.get('workspaceRegistry') : undefined
+    return registry !== undefined && registry !== null && typeof registry.create === 'function'
+      ? registry
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * 保证待办共用的工作区存在：目录就是 todoDir 下的 work。
+ *
+ * 为什么要挂工作区：dsh 的空会话只有在「属于某个工作区」时才允许输入，
+ * 没有工作区的空会话会要求用户先选文件夹，选中之后 dsh 会另建一条会话，
+ * 待办手里那条就被丢下了。所有待办共用这一个目录，不按待办再摊一份。
+ *
+ * 幂等：目录和注册都在就复用（registry.create 按 realpath 去重）。
+ * 复用不会改标题，所以老版本存下来的「待办」在这里顺手改成英文。
+ * 任何一步失败都返回 ''，调用方退回老行为。
+ *
+ * @param {object} ctx - host context。
+ * @param {{todoDir: string}} config - 已解析的状态配置。
+ * @returns {Promise<string>} 工作区 id；拿不到就是 ''。
+ */
+export async function ensureTodoWorkspace(ctx, config) {
+  const registry = workspaceRegistryOf(ctx)
+  if (registry === undefined) return ''
+  try {
+    await mkdir(todoWorkDir(config), { recursive: true })
+    const cwd = realpathSync.native(todoWorkDir(config))
+    const workspace = await registry.create(cwd, TODO_WORKSPACE_TITLE)
+    if (workspace !== undefined && workspace !== null
+      && workspace.title !== TODO_WORKSPACE_TITLE
+      && typeof workspace.setTitle === 'function') {
+      try {
+        await workspace.setTitle(TODO_WORKSPACE_TITLE)
+      } catch {
+        // 改不动就留旧标题，不影响待办本身
+      }
+    }
+    return typeof workspace?.id === 'string' ? workspace.id : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * 启动时校准共用工作区：有未完成的待办才建，老版本存下来的「待办」标题在这一步改成 todos。
+ * 没有待办就不动，免得侧栏多一个空组；失败只影响标题，下次打开待办列表还会再试。
+ */
+async function reconcileTodoWorkspace(ctx, config) {
+  try {
+    const todos = await listTodos(config)
+    if (!todos.some(todo => todo.status === 'open')) return
+    await ensureTodoWorkspace(ctx, config)
+  } catch {
+    // 标题没改过来不算故障
+  }
+}
+
+/** 共用工作区的 id；工作区还没建就是 ''。 */
+function sharedWorkspaceId(ctx, config) {
+  const cwd = realTodoWorkDir(config)
+  return cwd === '' ? '' : workspaceIdFor(ctx, cwd)
+}
+
+/** 老记录按待办 id 建过 `<todoDir>/<id>/work`；返回那个目录，不是就不管。 */
+function legacyTodoDir(config, todo) {
+  if (typeof todo.cwd !== 'string' || todo.cwd === '') return ''
+  const dir = join(config.todoDir, todo.id)
+  return todo.cwd === join(dir, TODO_WORK_NAME) ? dir : ''
+}
+
+/**
+ * 老待办把会话开在自己的 `<id>/work` 里，还各占一个工作区。升级后统一挪到
+ * 共用目录：记录改指共用目录和工作区，旧工作区注销，旧目录在会话不在时清掉。
+ * 只处理 open 的；已完成的没有会话，留着不碍事。
+ */
+async function migrateTodo(ctx, config, todo) {
+  if (todo.status !== 'open') return todo
+  const cwd = await ensureTodoWorkDir(config)
+  // 先保证共用工作区在，顺带把老版本的「待办」标题改成英文；已迁移的记录也走这一步。
+  const workspaceId = await ensureTodoWorkspace(ctx, config)
+  const sharedId = sharedWorkspaceId(ctx, config)
+  if (todo.cwd === cwd && todo.workspaceId !== '' && todo.workspaceId === sharedId) return todo
+  const next = normalizeTodo({
+    ...todo,
+    cwd,
+    workspaceId: workspaceId === '' ? todo.workspaceId : workspaceId,
+  })
+  if (next.cwd === todo.cwd && next.workspaceId === todo.workspaceId) return todo
+  try {
+    await writeJson(todoPath(config, todo.id), next)
+  } catch {
+    return todo
+  }
+  const dir = legacyTodoDir(config, todo)
+  if (dir === '') return next
+  if (todo.workspaceId !== '' && todo.workspaceId !== next.workspaceId) {
+    await dropTodoWorkspace(ctx, todo.workspaceId)
+  }
+  // 会话还活着就别删目录：它的 cwd 指着这里。
+  if (liveSession(ctx, todo.sessionId) === undefined) {
+    try {
+      await rm(dir, { recursive: true, force: true })
+    } catch {
+      // 删不掉就留着，反正在 ~/.dsh 下面
+    }
+  }
+  return next
+}
+
+/** 删掉待办的工作区；工作区早没了也算成功。 */
+async function dropTodoWorkspace(ctx, workspaceId) {
+  const registry = workspaceRegistryOf(ctx)
+  if (registry === undefined || typeof workspaceId !== 'string' || workspaceId === '') return
+  if (typeof registry.delete !== 'function') return
+  try {
+    await registry.delete(workspaceId)
+  } catch {
+    // 删不掉就留在侧栏，用户可以手动删
+  }
 }
 
 /** 读一条 todo；不存在或坏了都返回 undefined。 */
@@ -298,12 +451,14 @@ export function normalizeTodo(value) {
   const title = typeof value.title === 'string' ? value.title.trim().slice(0, 120) : ''
   const sessionId = typeof value.sessionId === 'string' ? value.sessionId.trim().slice(0, 200) : ''
   const cwd = typeof value.cwd === 'string' && isAbsolute(value.cwd) ? value.cwd.slice(0, 1000) : ''
+  const workspaceId = typeof value.workspaceId === 'string' ? value.workspaceId.trim().slice(0, 200) : ''
   return {
     id,
     title: title === '' ? '未命名待办' : title,
     status: value.status === 'done' ? 'done' : 'open',
     sessionId,
     cwd,
+    workspaceId,
     ...base,
     createdAt: typeof value.createdAt === 'string' && value.createdAt !== ''
       ? value.createdAt.slice(0, 40)
@@ -635,7 +790,9 @@ async function handlePlan(ctx, req, res, config) {
   if (body === undefined) return
   const target = resolveTarget(ctx, res, body.sessionId)
   if (target === undefined) return
-  const todo = await findTodoBySession(config, target.session.id)
+  // 老待办先并到共用目录，再给新会话挑工作区，免得 tidy 又开回旧目录。
+  let todo = await findTodoBySession(config, target.session.id)
+  if (todo !== undefined) todo = await migrateTodo(ctx, config, todo)
   const before = todo !== undefined
     ? todo
     : (await readStatusFile(target.cwd, config, target.session.id)).status
@@ -646,7 +803,9 @@ async function handlePlan(ctx, req, res, config) {
       status,
       previous: before ?? null,
       sourceChars: transcript.length,
-      workspaceId: todo === undefined ? workspaceIdFor(ctx, target.cwd) : undefined,
+      // 待办也报自己的 workspaceId：整理要换会话，新会话得开在同一个工作区里，
+      // 否则又回到「空会话要求选文件夹」那条路。
+      workspaceId: todo === undefined ? workspaceIdFor(ctx, target.cwd) : (todo.workspaceId || undefined),
       cwd: target.cwd,
       title: todo !== undefined ? todo.title : sessionTitleOf(ctx, target.session),
       todoId: todo?.id ?? null,
@@ -779,21 +938,32 @@ function newTodoId() {
 async function handleTodoList(ctx, req, res, config) {
   const body = await readRequest(req, res)
   if (body === undefined) return
-  send(res, 200, { ok: true, todos: await listTodos(config) })
+  const stored = await listTodos(config)
+  // 老待办各占一个 `<id>/work` 目录和工作区；列表时统一挪到共用目录。
+  // 顺带保证共用工作区在，会话不会被 dsh 要求选文件夹。
+  const todos = []
+  for (let index = 0; index < stored.length; index++) {
+    todos.push(await migrateTodo(ctx, config, stored[index]))
+  }
+  send(res, 200, { ok: true, todos })
 }
 
 async function handleTodoPrepare(ctx, req, res, config) {
   const body = await readRequest(req, res)
   if (body === undefined) return
   const id = newTodoId()
-  const cwd = todoWorkDir(config, id)
+  let cwd = todoWorkDir(config)
   try {
     await mkdir(cwd, { recursive: true })
+    // 目录、工作区路径、会话 cwd 必须是同一个字符串，dsh 才认这条会话
+    // 属于这个工作区；先过一遍 realpath 把符号链接拉平。
+    cwd = realpathSync.native(cwd)
   } catch (error) {
     send(res, 500, { code: 'todo/prepare-failed', error: error instanceof Error ? error.message : String(error) })
     return
   }
-  send(res, 200, { ok: true, id, cwd })
+  const workspaceId = await ensureTodoWorkspace(ctx, config)
+  send(res, 200, { ok: true, id, cwd, workspaceId })
 }
 
 async function handleTodoCreate(ctx, req, res, config) {
@@ -814,7 +984,11 @@ async function handleTodoCreate(ctx, req, res, config) {
     return
   }
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : ''
-  const cwd = todoWorkDir(config, id)
+  // 所有待办共用一个目录：客户端传的 cwd 只作参考，不另开目录。
+  let workspaceId = typeof body.workspaceId === 'string' ? body.workspaceId.trim().slice(0, 200) : ''
+  if (workspaceId === '') workspaceId = await ensureTodoWorkspace(ctx, config)
+  // 记录里的 cwd、工作区路径、会话 cwd 要是同一个字符串，先拉平符号链接。
+  const cwd = await ensureTodoWorkDir(config)
   const now = new Date().toISOString()
   const todo = normalizeTodo({
     id,
@@ -822,6 +996,7 @@ async function handleTodoCreate(ctx, req, res, config) {
     status: 'open',
     sessionId,
     cwd,
+    workspaceId,
     scope: body.scope,
     project: title,
     createdAt: now,
@@ -829,11 +1004,58 @@ async function handleTodoCreate(ctx, req, res, config) {
   })
   todo.project = todo.project || todo.title
   try {
-    await mkdir(cwd, { recursive: true })
     await writeJson(todoPath(config, id), todo)
     send(res, 200, { ok: true, todo })
   } catch (error) {
     send(res, 500, { code: 'todo/create-failed', error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+/** 编辑一条待办：标题和文件范围。会话、状态、目录都不动。 */
+async function handleTodoEdit(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const todo = await readTodo(config, typeof body.todoId === 'string' ? body.todoId : '')
+  if (todo === undefined) {
+    send(res, 404, { code: 'todo/not-found', error: '待办不存在' })
+    return
+  }
+  const title = typeof body.title === 'string' ? body.title.trim().slice(0, 120) : ''
+  if (title === '') {
+    send(res, 400, { code: 'todo/invalid-title', error: '标题不能为空' })
+    return
+  }
+  // 没带 scope 就保留原范围；带了就整份替换，空数组表示清空。
+  let scope = todo.scope
+  if (body.scope !== undefined) {
+    if (!Array.isArray(body.scope)) {
+      send(res, 400, { code: 'todo/invalid-scope', error: '范围必须是绝对路径数组' })
+      return
+    }
+    for (const entry of body.scope) {
+      if (typeof entry === 'string' && entry.trim() !== '' && !isAbsolute(entry.trim())) {
+        send(res, 400, { code: 'todo/invalid-scope', error: '范围只收绝对路径：' + entry.trim() })
+        return
+      }
+    }
+    scope = normalizeScope(body.scope)
+  }
+  const next = normalizeTodo({
+    ...todo,
+    title,
+    // project 是提示词里显示的项目名，跟着标题走，免得两处对不上。
+    project: title,
+    scope,
+    updatedAt: new Date().toISOString(),
+  })
+  try {
+    await writeJson(todoPath(config, todo.id), next)
+    // 改完范围立刻给活着的会话补授权，不用等下一次提示词组装。
+    const live = liveSession(ctx, todo.sessionId)
+    if (live !== undefined) grantScope(ctx, live, next.scope)
+    send(res, 200, { ok: true, todo: next })
+  } catch (error) {
+    send(res, 500, { code: 'todo/edit-failed', error: error instanceof Error ? error.message : String(error) })
   }
 }
 
@@ -846,13 +1068,47 @@ async function handleTodoClose(ctx, req, res, config) {
     return
   }
   const now = new Date().toISOString()
-  const next = normalizeTodo({ ...todo, status: 'done', closedAt: now, updatedAt: now })
+  // 共用工作区别的待办还在用，不能跟着关；只有老记录自带的工作区才注销。
+  const sharedId = sharedWorkspaceId(ctx, config)
+  if (todo.workspaceId !== '' && todo.workspaceId !== sharedId) await dropTodoWorkspace(ctx, todo.workspaceId)
+  const next = normalizeTodo({ ...todo, workspaceId: '', status: 'done', closedAt: now, updatedAt: now })
   try {
     await writeJson(todoPath(config, todo.id), next)
     send(res, 200, { ok: true, todo: next })
   } catch (error) {
     send(res, 500, { code: 'todo/close-failed', error: error instanceof Error ? error.message : String(error) })
   }
+}
+
+/**
+ * 彻底删掉一条待办：记录、草稿目录、工作区。
+ * 会话由客户端删（和关闭同一条顺序：先删记录再删会话，失败只留孤儿会话）。
+ * 记录不存在的重跑也算成功，准备到一半就放弃时用它收尾。
+ */
+async function handleTodoDelete(ctx, req, res, config) {
+  const body = await readRequest(req, res)
+  if (body === undefined) return
+  const id = typeof body.todoId === 'string' ? body.todoId.trim() : ''
+  if (!TODO_ID.test(id)) {
+    send(res, 400, { code: 'todo/invalid-id', error: 'invalid todo id' })
+    return
+  }
+  const todo = await readTodo(config, id)
+  const requested = typeof body.workspaceId === 'string' ? body.workspaceId.trim().slice(0, 200) : ''
+  const legacyWorkspace = todo !== undefined && todo.workspaceId !== '' ? todo.workspaceId : requested
+  try {
+    await rm(todoPath(config, id), { force: true })
+    // 老记录按 id 建过草稿目录；共用目录不在这里，删不到。
+    await rm(join(config.todoDir, id), { recursive: true, force: true })
+  } catch (error) {
+    send(res, 500, { code: 'todo/delete-failed', error: error instanceof Error ? error.message : String(error) })
+    return
+  }
+  const sharedId = sharedWorkspaceId(ctx, config)
+  if (legacyWorkspace !== '' && legacyWorkspace !== sharedId) await dropTodoWorkspace(ctx, legacyWorkspace)
+  // 一条待办都不剩时把共用工作区也收掉，侧栏不留空目录。
+  if (sharedId !== '' && (await listTodos(config)).length === 0) await dropTodoWorkspace(ctx, sharedId)
+  send(res, 200, { ok: true, removed: todo !== undefined })
 }
 
 /** 会话没了但待办还在：重新建一条会话再绑回来，范围跟着走。 */
@@ -869,10 +1125,17 @@ async function handleTodoBind(ctx, req, res, config) {
     send(res, 400, { code: 'todo/invalid-session', error: 'invalid sessionId' })
     return
   }
+  const cwd = await ensureTodoWorkDir(config)
+  const workspaceId = (await ensureTodoWorkspace(ctx, config)) || todo.workspaceId
+  // 老记录自带的工作区跟着这次重绑一起注销。
+  if (todo.workspaceId !== '' && todo.workspaceId !== workspaceId) {
+    await dropTodoWorkspace(ctx, todo.workspaceId)
+  }
   const next = normalizeTodo({
     ...todo,
     sessionId,
-    cwd: todoWorkDir(config, todo.id),
+    cwd,
+    workspaceId,
     updatedAt: new Date().toISOString(),
   })
   try {
@@ -915,6 +1178,12 @@ export function installStatus(ctx, config) {
   }
   const webServer = ctx.get('webServer')
   if (webServer === undefined) return
+  // 启动时把共用工作区的标题校准一次：不打开待办列表也能在侧栏看到 todos。
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['workspaceRegistry'], () => {
+      void reconcileTodoWorkspace(ctx, resolved)
+    })
+  }
   const routes = [
     [PLAN_ROUTE, handlePlan],
     [COMMIT_ROUTE, handleCommit],
@@ -922,7 +1191,9 @@ export function installStatus(ctx, config) {
     [TODO_LIST_ROUTE, handleTodoList],
     [TODO_PREPARE_ROUTE, handleTodoPrepare],
     [TODO_CREATE_ROUTE, handleTodoCreate],
+    [TODO_EDIT_ROUTE, handleTodoEdit],
     [TODO_CLOSE_ROUTE, handleTodoClose],
+    [TODO_DELETE_ROUTE, handleTodoDelete],
     [TODO_BIND_ROUTE, handleTodoBind],
   ]
   for (const [path, handler] of routes) {
@@ -930,7 +1201,8 @@ export function installStatus(ctx, config) {
       kind: 'exact',
       path,
       handler: (req, res) => {
-        void handler(ctx, req, res, resolved).catch((error) => {
+        // 返回 promise：测试里 await 这个 handler 才能等到响应写完。
+        return handler(ctx, req, res, resolved).catch((error) => {
           send(res, 500, { error: error instanceof Error ? error.message : String(error) })
         })
       },

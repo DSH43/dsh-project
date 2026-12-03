@@ -68,22 +68,45 @@
 
 ## 待办模式
 
-侧栏底部「待办」开关一开，`sidebar.workspaces` 这块工作区浏览区就被待办列表顶掉；关掉
-就 dispose 自己的注册，原来的工作区列表自动回来。开关状态记在 localStorage。
+入口就是侧栏标题：`sidebar.workspaces.header.label` 是 single 槽，占住就替掉「工作区」
+那行文字，插件渲染成「工作区 ⌄ / 待办 ⌄」按钮；折叠成图标条时标题不渲染，改由
+`sidebar.workspaces.header.action` 出一个图标按钮。底部「待办」开关只在没有 label 插槽的
+dsh 版本上兜底。状态记在 localStorage。
 
-待办不跟工作区走，存全局：`~/.dsh/dsh-project/todos/<todoId>.json`。一条记录里除了
+待办视图往 `sidebar.workspaces` 注册时用 `priority: -1`：这个槽是 single，同一优先级再注册
+一个会抛「already has a registration」；低一级才是「压住」自带浏览器，dispose 后浏览器原样
+回来。头部插槽由 ui-workspace 的浏览器条目声明，插件只注册、不重复声明。
+
+待办会话不读工作区上下文：Host 组提示词时先按 sessionId 反查待办，命中就跳过
+`workspace:context`（`/preview` 同样返回空），只留 `project:status`。客户端头部按钮直接用
+待办标题，面板只渲染状态。
+
+待办不跟具体工作区走，存全局：`~/.dsh/dsh-project/todos/<todoId>.json`。一条记录里除了
 现在 status 那些字段，还有：
 
 | 字段 | 含义 |
 | --- | --- |
 | `id` | `todo-` 前缀，同时是文件名 |
-| `title` | 卡片标题，也是会话标题 |
+| `title` | 卡片标题、会话标题和头部按钮名字 |
 | `status` | `open` / `done` |
 | `sessionId` | 当前会话，tidy 时换掉 |
-| `cwd` | 草稿目录，`<todoDir>/<id>/work` |
+| `cwd` | 共用草稿目录，`<todoDir>/work` |
+| `workspaceId` | 共用目录注册出来的工作区；删除最后一条待办时清掉 |
 | `scope` | 绝对路径数组，文件或目录 |
 
-会话创建时直接 `sessions.create({ cwd })`，不挂工作区。cwd 只是沙箱边界，不表示项目。
+**所有待办共用一个工作区**，路径就是 `<todoDir>/work`。原因在 dsh 那边：没有工作区的空会话
+拿不到输入框（`ConversationContent` 里 `inert` 为真），界面会要求先选文件夹；用户一选，
+dsh 会在那个工作区里另建一条会话，待办手里这条就被丢下了——表现就是「会话没出现在待办里，
+点一下待办会话没了，切到工作区倒看见它」。共用一份就够了，不必每条待办摊一个目录。
+
+创建流程是：`todos/prepare` 建目录并把目录注册成工作区（`workspaceRegistry.create`，
+标题 `todos`），返回 `workspaceId`；客户端 `sessions.create({ workspaceId })` 把会话直接
+开在里面；最后 `todos/create` 把 `workspaceId` 写进记录。任何一步失败都会把建好的工作区
+收掉。工作区被手动删掉时退回 `sessions.create({ cwd })`，功能还在，只是要自己选一次文件夹。
+
+`todos/list` 会顺手迁移老记录：以前按待办建的 `<todoDir>/<id>/work` 和对应工作区，改成
+共用目录后会注销旧工作区；旧目录在会话没跑的时候一起删掉。所以升级插件之后不用手动搬。
+已迁移的记录也会走一遍共用工作区：老版本注册的标题是「待办」，这里用 `setTitle` 改成 `todos`。
 
 范围里的目录在会话活着时注册成可写根：
 
@@ -98,13 +121,33 @@ tidy 在待办会话里走同一条流程，只是 plan 读的是 todo 记录、
 新会话 id 写回 todo。预览里的 JSON 多一个 `scope`，可以手动改。模型漏掉 scope 时沿用
 旧范围，不会因为一次空输出把授权清掉。
 
-关闭待办 = 标 done + 删当前会话。删除失败只留一条孤儿会话，不会出现指向死会话的待办。
-已完成记录留着，列表里可以展开。会话被外部删掉时卡片显示「会话不存在」，可以按草稿
-目录重开一条再 `todos/bind` 绑回去。
+## 编辑和删除
+
+卡片上四个动作：整理、编辑、关闭、删除。
+
+- **编辑**：`todos/edit` 一次改 `title`、`project` 和 `scope`。标题写回记录，客户端顺手改
+  一次会话标题；范围立刻给活着的会话补授权。共用工作区的标题固定是 `todos`，不跟着变。
+- **关闭**：`todos/close` 标 `done`、清空 `workspaceId`，然后客户端删会话。共用工作区不动。
+  记录留在「已完成」里，可以展开看。
+- **删除**：`todos/delete` 删记录文件，客户端再删会话。老记录自带的工作区跟着注销；
+  一条待办都不剩时，共用工作区一起收掉。记录不存在时也算成功——`prepare` 之后中途放弃靠它收尾。
+
+两个删除动作都先删记录再删会话：删会话失败只留一条孤儿会话，不会出现指向死会话的待办。
+会话没删掉会弹窗告诉你去侧栏手动删。
+
+已完成记录留着，列表里可以展开。卡片第二行开头是会话状态，优先级和侧栏会话行一致：
+待处理（`approval` 需要授权、`question` 待回答、`plan-review` 待确认，黄色）> 运行中（转圈）>
+刚结束未查看（绿色）> 空闲（灰色）。数据来自槽位自带的 `useSessionStatus`，和会话行圆点同源，
+不额外走 HTTP。状态后面跟会话最后活动时间；会话被外部删掉时显示「会话不存在」，
+可以按共用目录重开一条再 `todos/bind` 绑回去。
+
+主视图打开的会话对应的卡片加 `.is-current`：`interactive-bg-active` 底色 + 2px 主题蓝内阴影。
+判定沿用侧栏的做法，在 `useSessions` 的快照里找 `retainedBy.mainView > 0` 的那条会话。
 
 ## 边界
 
 - 冷会话不能整理，先点开它。待办卡片上的「整理」会用 `sessions.using` 先把会话拉活。
 - 状态按会话 cwd 存。同一工作区里 tidy 出来的新会话会继承，别的会话不会。
-- 待办会话不挂工作区，范围跨目录靠额外的可写根，不靠 cwd。
+- 待办的工作区只是为了「空会话能输入」，不是给人用的项目目录；所有待办共用一份，全删光才收。
+- 待办会话不读工作区上下文（`workspace:context` 不注入），范围跨目录靠额外的可写根。
 - 没装 `dsh-session-delete` 时，整理照样写状态、换会话，旧会话留着并弹窗提示。

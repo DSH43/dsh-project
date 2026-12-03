@@ -115,7 +115,12 @@ window.__ModuleLoader__.load({
         diffFromSeed: '上次的状态来自上一个会话的种子。',
         statusScope: '工作范围',
         todoMode: '待办',
+        todoWorkspace: '工作区',
+        todoSwitch: '切换视图',
+        todoView: '视图',
         todoModeHint: '在侧栏列出待办，每条待办是一个可以持续整理的会话',
+        todoPanelSubtitle: '只看这条待办自己的状态；工作区上下文不参与待办会话。',
+        todoTriggerTitle: '查看「{name}」的状态',
         todoNew: '新建',
         todoNewTitle: '新建待办',
         todoTitleLabel: '标题',
@@ -132,19 +137,36 @@ window.__ModuleLoader__.load({
         todoRefresh: '刷新',
         todoLoadFailed: '读取待办失败：{message}',
         todoTidy: '整理',
+        todoEdit: '编辑',
+        todoEditTitle: '编辑待办',
+        todoEditFailed: '保存失败：{message}',
+        todoSave: '保存',
+        todoLastActive: '{time}',
+        todoStatusWorking: '工作中',
+        todoStatusApproval: '需要授权',
+        todoStatusReview: '待确认',
+        todoStatusAnswer: '待回答',
+        todoStatusFinished: '已结束',
+        todoStatusIdle: '空闲',
+        todoDelete: '删除',
+        todoDeleteTitle: '删除待办',
+        todoDeleteConfirm: '删除「{title}」？记录、草稿目录、工作区和它的会话都会删掉，不能撤销。',
+        todoDeleteFailed: '删除失败：{message}',
+        todoDeleteSessionLeft: '待办已删除，但会话没删掉：{message}。可以在侧栏手动删。',
         todoClose: '关闭',
         todoCloseTitle: '关闭待办',
-        todoCloseConfirm: '关闭「{title}」？当前会话会被删除，不能撤销。',
+        todoCloseConfirm: '关闭「{title}」？这条会移到「已完成」，当前会话会被删除，不能撤销。',
         todoCloseFailed: '关闭失败：{message}',
         todoSessionMissing: '会话不存在',
         todoSessionMissingHint: '这条待办的会话已经被删掉，可以重开一条。',
         todoReopen: '重开',
         todoReopenFailed: '重开失败：{message}',
-        todoUpdated: '更新于 {time}',
+        todoUpdated: '{time}',
         todoDone: '已完成',
         todoDoneCount: '已完成 {n}',
         todoNoScope: '未设范围',
-        todoScopeCount: '{n} 个路径',
+        todoScopeOne: '{n} 个范围',
+        todoScopeCount: '{n} 个范围',
         todoCancel: '取消',
 
       },
@@ -240,7 +262,12 @@ window.__ModuleLoader__.load({
         diffFromSeed: 'The previous status is the seed left by the previous session.',
         statusScope: 'Scope',
         todoMode: 'Todos',
+        todoWorkspace: 'Workspaces',
+        todoSwitch: 'Switch view',
+        todoView: 'View',
         todoModeHint: 'List todos in the sidebar; each todo is a session you can keep tidying',
+        todoPanelSubtitle: 'This todo\'s own status only; the workspace context does not apply to todo sessions.',
+        todoTriggerTitle: 'Open status for {name}',
         todoNew: 'New',
         todoNewTitle: 'New todo',
         todoTitleLabel: 'Title',
@@ -257,18 +284,35 @@ window.__ModuleLoader__.load({
         todoRefresh: 'Refresh',
         todoLoadFailed: 'Could not load todos: {message}',
         todoTidy: 'Tidy',
+        todoEdit: 'Edit',
+        todoEditTitle: 'Edit todo',
+        todoEditFailed: 'Could not save the todo: {message}',
+        todoSave: 'Save',
+        todoLastActive: '{time}',
+        todoStatusWorking: 'Working',
+        todoStatusApproval: 'Needs approval',
+        todoStatusReview: 'Needs review',
+        todoStatusAnswer: 'Needs answer',
+        todoStatusFinished: 'Finished',
+        todoStatusIdle: 'Idle',
+        todoDelete: 'Delete',
+        todoDeleteTitle: 'Delete todo',
+        todoDeleteConfirm: 'Delete “{title}”? Its record, draft folder, workspace and session are all removed. This cannot be undone.',
+        todoDeleteFailed: 'Delete failed: {message}',
+        todoDeleteSessionLeft: 'The todo is gone, but its session was not deleted: {message}. You can delete it from the sidebar.',
         todoClose: 'Close',
         todoCloseTitle: 'Close todo',
-        todoCloseConfirm: 'Close “{title}”? Its current session will be deleted; this cannot be undone.',
+        todoCloseConfirm: 'Close “{title}”? It moves to Done and its current session is deleted; this cannot be undone.',
         todoCloseFailed: 'Close failed: {message}',
         todoSessionMissing: 'Session missing',
         todoSessionMissingHint: 'The session for this todo was deleted. You can reopen one.',
         todoReopen: 'Reopen',
         todoReopenFailed: 'Reopen failed: {message}',
-        todoUpdated: 'Updated {time}',
+        todoUpdated: '{time}',
         todoDone: 'Done',
         todoDoneCount: 'Done ({n})',
         todoNoScope: 'No scope',
+        todoScopeOne: '{n} path',
         todoScopeCount: '{n} paths',
         todoCancel: 'Cancel',
 
@@ -277,12 +321,17 @@ window.__ModuleLoader__.load({
 
     var ICON_CONTEXT = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="2.6"/><path d="M5.6 6.1h4.8M5.6 8.3h4.8M5.6 10.5h3"/></svg>'
     var ICON_OPEN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="M6.5 9.5l3.5-3.5M7 6h3v3"/></svg>'
-    var ICON_REFRESH = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/><path d="M13.5 2.5v4h-4"/></svg>'
+    // 刷新和新建直接抄 dsh 的 refresh-outline / plus-outline（regular 1px 描边），
+    // 别自己画一套风格对不上的。
+    var ICON_REFRESH = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M14.5001 8C14.5 9.28552 14.1188 10.5422 13.4045 11.611C12.6903 12.6799 11.6752 13.5129 10.4875 14.0049C9.29982 14.4968 7.99295 14.6255 6.73212 14.3747C5.4713 14.124 4.31314 13.505 3.4041 12.596C2.49514 11.687 1.87614 10.5288 1.62537 9.26798C1.37459 8.00716 1.50331 6.70028 1.99525 5.51261C2.48719 4.32494 3.32025 3.30981 4.3891 2.59557C5.45795 1.88134 6.71458 1.50008 8.0001 1.5C9.9001 1.5 11.7001 2.3 13.0001 3.6L14.5001 5.1"></path><path d="M14.4999 1.5V5.1H10.8999"></path></svg>'
     var ICON_EYE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.6 8s2.4-4.2 6.4-4.2S14.4 8 14.4 8s-2.4 4.2-6.4 4.2S1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/></svg>'
     var ICON_CLOSE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>'
     var ICON_SAVE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 2.8h8.2l2.2 2.2v8.2H2.8z"/><path d="M5.5 2.8v3.4h4.4V2.8"/><path d="M5.5 13.2V9.6h5v3.6"/></svg>'
     var ICON_TODO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3" width="11.2" height="10" rx="2.2"/><path d="M5.2 6.2l1.2 1.2 2-2M5.2 10l1.2 1.2 2-2M10.2 6.6h1.4M10.2 10.4h1.4"/></svg>'
-    var ICON_ADD = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>'
+    var ICON_ADD = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M8 2V14"></path><path d="M2 8H14"></path></svg>'
+    // 运行中的圈是 dsh StateDot 的 ongoing 造型：一圈淡轨道 + 呼吸的弧，整组匀速转。
+    var ICON_SPIN = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><g class="dwc-todo-spin-motion"><circle class="dwc-todo-spin-track" cx="12" cy="12" r="9.5"></circle><circle class="dwc-todo-spin-arc" cx="12" cy="12" r="9.5"></circle></g></svg>'
+    var ICON_CHEVRON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>'
 
     var CSS = [
       '/* ===== dsh-project ===== */',
@@ -348,6 +397,19 @@ window.__ModuleLoader__.load({
       '.dwc-status-list li{margin:1px 0}',
       '.dwc-status-meta{margin-top:10px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
       '.dwc-todo-toggle{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 7px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
+      '.dwc-mode-trigger{display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
+      '@media (hover:hover){.dwc-mode-trigger:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-mode-trigger:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}',
+      '.dwc-view-label{display:inline-flex;align-items:center;gap:3px;max-width:100%;min-width:0;margin:0;padding:0;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:inherit;font:inherit;line-height:inherit;cursor:pointer;white-space:nowrap}',
+      '.dwc-view-label-text{min-width:0;overflow:hidden;text-overflow:ellipsis}',
+      '@media (hover:hover){.dwc-view-label:hover{color:var(--dsw-alias-label-primary)}}',
+      '.dwc-view-label:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}',
+      '.dwc-mode-trigger.is-rail{width:36px;height:36px;padding:0;justify-content:center;border-radius:999px}',
+      '.dwc-mode-menu{position:fixed;z-index:2147483600;display:flex;flex-direction:column;gap:1px;padding:4px;background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l2);border-radius:var(--dsw-radius-md);box-shadow:0 8px 24px rgba(0,0,0,.28)}',
+      '.dwc-mode-item{display:flex;align-items:center;justify-content:space-between;gap:10px;height:28px;padding:0 8px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-primary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;text-align:left;white-space:nowrap}',
+      '@media (hover:hover){.dwc-mode-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      '.dwc-mode-item.is-active{color:var(--dsw-alias-state-business-primary)}',
+      '.dwc-mode-check{flex:none;font-size:11px;line-height:16px}',
       '.dwc-todo-toggle.is-active{color:var(--dsw-alias-state-business-primary)}',
       '@media (hover:hover){.dwc-todo-toggle:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
       '.dwc-todo-count{flex:none;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary);font-size:10px;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}',
@@ -357,14 +419,31 @@ window.__ModuleLoader__.load({
       '.dwc-todo-list{display:flex;flex-direction:column;gap:2px;flex:none}',
       '.dwc-todo-item{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:var(--dsw-radius-sm);min-width:0}',
       '@media (hover:hover){.dwc-todo-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      '.dwc-todo-item.is-current{background:var(--dsw-alias-interactive-bg-active);box-shadow:inset 2px 0 0 var(--dsw-alias-state-business-primary)}',
       '.dwc-todo-item-top{display:flex;align-items:center;gap:4px;min-width:0}',
       '.dwc-todo-item-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary);background:none;border:none;padding:0;font-family:inherit;text-align:left;cursor:pointer}',
       '.dwc-todo-item-state{font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dwc-todo-item-state.is-missing{color:var(--dsw-alias-state-warn-label)}',
-      '.dwc-todo-item-meta{display:flex;gap:8px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums}',
+      '.dwc-todo-item-meta{display:flex;gap:8px;font-size:10.5px;line-height:15px;color:var(--dsw-alias-label-tertiary);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden}',
+      '.dwc-todo-item-meta>span{flex:none;white-space:nowrap}',
+      '.dwc-todo-status{display:inline-flex;align-items:center;gap:4px;flex:none;color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-todo-status.is-ongoing{color:var(--dsw-alias-label-secondary)}',
+      '.dwc-todo-status.is-warning{color:var(--dsw-alias-state-warn-label)}',
+      '.dwc-todo-status-icon{display:inline-flex;width:12px;height:12px;flex:none;line-height:0}',
+      '.dwc-todo-dot{display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--dsw-alias-state-idle-primary)}',
+      '.dwc-todo-status.is-warning .dwc-todo-dot{background:var(--dsw-alias-state-warn-primary)}',
+      '.dwc-todo-status.is-done .dwc-todo-dot{background:var(--dsw-alias-state-success-primary)}',
+      '.dwc-todo-spin-motion{transform-origin:center;animation:dwc-todo-spin 1.5s linear infinite}',
+      '.dwc-todo-spin-track,.dwc-todo-spin-arc{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}',
+      '.dwc-todo-spin-track{opacity:.25}',
+      '.dwc-todo-spin-arc{stroke-dasharray:12 150;animation:dwc-todo-spin-dash 1.5s ease-in-out infinite}',
+      '@keyframes dwc-todo-spin{to{transform:rotate(360deg)}}',
+      '@keyframes dwc-todo-spin-dash{0%{stroke-dasharray:12 150;stroke-dashoffset:0}50%{stroke-dasharray:24 150;stroke-dashoffset:-6}100%{stroke-dasharray:12 150;stroke-dashoffset:0}}',
+      '@media (prefers-reduced-motion:reduce){.dwc-todo-spin-motion,.dwc-todo-spin-arc{animation:none}.dwc-todo-spin-arc{stroke-dasharray:18 150;stroke-dashoffset:-3}}',
       '.dwc-todo-acts{display:flex;align-items:center;gap:2px;flex:none}',
       '.dwc-todo-act{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
       '@media (hover:hover){.dwc-todo-act:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '@media (hover:hover){.dwc-todo-act.is-danger:hover:not(:disabled){color:var(--dsw-alias-state-error-primary)}}',
       '.dwc-todo-act:disabled{opacity:.45;cursor:not-allowed}',
       '.dwc-todo-done{margin-top:8px;flex:none}',
       '.dwc-todo-done-toggle{display:flex;align-items:center;gap:4px;width:100%;padding:4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;text-align:left;cursor:pointer}',
@@ -595,7 +674,7 @@ window.__ModuleLoader__.load({
       return state[0]
     }
 
-    var TODO_STATE = { mode: false, todos: [], loading: false, error: '', doneOpen: false }
+    var TODO_STATE = { mode: false, todos: [], loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
     var TODO_LISTENERS = new Set()
     var TODO_MOUNT = { on: null, off: null }
 
@@ -627,45 +706,177 @@ window.__ModuleLoader__.load({
       return todoRequest('/todos/list', {}).then(function (result) {
         if (result.ok) {
           var todos = result.data && Array.isArray(result.data.todos) ? result.data.todos : []
-          todoSet({ loading: false, todos: todos })
+          todoSet({ loading: false, todos: todos, loaded: true })
           return todos
         }
-        todoSet({ loading: false, error: tidyMessage(result, fallbackT) })
+        todoSet({ loading: false, error: tidyMessage(result, fallbackT), loaded: true })
         return []
       }).catch(function (error) {
-        todoSet({ loading: false, error: error instanceof Error ? error.message : String(error) })
+        todoSet({ loading: false, error: error instanceof Error ? error.message : String(error), loaded: true })
         return []
       })
     }
 
-    /** 开关待办模式：先换状态，再挂/卸侧栏浏览器，最后记住选择。 */
+    /**
+     * 开关待办模式：先挂/卸侧栏浏览器，成功了再换状态。
+     * 挂载失败（比如插槽被别的插件占了）就整件事当没发生，不留一个
+     * 「开关显示已打开、侧栏还是工作区」的假状态。
+     */
     function todoModeSet(on) {
       var next = Boolean(on)
       if (TODO_STATE.mode === next) return
-      todoSet({ mode: next })
       try {
         if (next) {
-          if (typeof TODO_MOUNT.on === 'function') TODO_MOUNT.on()
+          if (typeof TODO_MOUNT.on === 'function' && TODO_MOUNT.on() === false) return
         } else if (typeof TODO_MOUNT.off === 'function') {
           TODO_MOUNT.off()
         }
       } catch (error) {
         console.warn('[dsh-project] todo mode mount failed', error)
+        return
       }
+      todoSet({ mode: next })
       try { window.localStorage.setItem('dsh-project:todo-mode', next ? '1' : '0') } catch { /* 隐私模式 */ }
       if (next) void todoLoad()
     }
 
+    /** 会话 id → 待办记录；没有就返回 null。 */
+    function todoForSession(todos, sessionId) {
+      if (!Array.isArray(todos) || sessionId === undefined) return null
+      for (var i = 0; i < todos.length; i++) {
+        if (String(todos[i].sessionId) === String(sessionId)) return todos[i]
+      }
+      return null
+    }
+
+    /** 缩略时间：今天只给时分，今年给月日，跨年才带年份。 */
     function shortTime(value) {
       var date = new Date(value)
       if (isNaN(date.getTime())) return String(value || '')
       var pad = function (n) { return n < 10 ? '0' + n : String(n) }
-      return (date.getMonth() + 1) + '-' + pad(date.getDate()) + ' ' + pad(date.getHours()) + ':' + pad(date.getMinutes())
+      var now = new Date()
+      var time = pad(date.getHours()) + ':' + pad(date.getMinutes())
+      if (date.getFullYear() !== now.getFullYear()) return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+      if (date.getMonth() !== now.getMonth() || date.getDate() !== now.getDate()) return pad(date.getMonth() + 1) + '-' + pad(date.getDate())
+      return time
+    }
+
+    /**
+     * 视图菜单。侧栏 header 有 overflow:hidden，菜单不能挂在按钮下面，
+     * 只能按按钮位置挂到 body 上；和整理弹框一样走纯 DOM。
+     */
+    function todoModeMenuOpen(anchor, t, onPick) {
+      var current = TODO_STATE.mode
+      var rect = anchor.getBoundingClientRect()
+      var width = 150
+      var menu = document.createElement('div')
+      menu.className = 'dwc-mode-menu'
+      menu.setAttribute('role', 'menu')
+      menu.style.minWidth = width + 'px'
+      menu.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + 'px'
+      menu.style.top = (rect.bottom + 4) + 'px'
+      var closed = false
+      function close() {
+        if (closed) return
+        closed = true
+        window.removeEventListener('keydown', onKey, true)
+        window.removeEventListener('pointerdown', onOutside, true)
+        window.removeEventListener('resize', close)
+        if (menu.parentNode) menu.parentNode.removeChild(menu)
+      }
+      function onKey(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }
+      function onOutside(event) {
+        if (!menu.contains(event.target)) close()
+      }
+      var entries = [
+        { mode: false, label: t('todoWorkspace') },
+        { mode: true, label: t('todoMode') },
+      ]
+      entries.forEach(function (entry) {
+        var item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'dwc-mode-item' + (entry.mode === current ? ' is-active' : '')
+        item.setAttribute('role', 'menuitemradio')
+        item.setAttribute('aria-checked', entry.mode === current ? 'true' : 'false')
+        var label = document.createElement('span')
+        label.textContent = entry.label
+        item.appendChild(label)
+        if (entry.mode === current) {
+          var check = document.createElement('span')
+          check.className = 'dwc-mode-check'
+          check.textContent = '✓'
+          item.appendChild(check)
+        }
+        item.addEventListener('click', function () {
+          close()
+          onPick(entry.mode)
+        })
+        menu.appendChild(item)
+      })
+      document.body.appendChild(menu)
+      window.addEventListener('keydown', onKey, true)
+      window.addEventListener('pointerdown', onOutside, true)
+      window.addEventListener('resize', close)
+    }
+
+    /** 侧栏标题本身：点「工作区 / 待办」开菜单，不再多一个 View 控件。 */
+    function ViewLabel(props) {
+      var t = props.t
+      var wide = props.wide !== false
+      useEffect(function () {
+        todoSet({ headerMenu: true })
+        return function () { todoSet({ headerMenu: false }) }
+      }, [])
+      return h('button', {
+        type: 'button',
+        className: 'dwc-view-label' + (wide ? '' : ' is-rail'),
+        title: t('todoSwitch'),
+        'aria-label': t('todoSwitch'),
+        'aria-haspopup': 'menu',
+        onClick: function (event) {
+          event.stopPropagation()
+          todoModeMenuOpen(event.currentTarget, t, function (next) {
+            if (next !== TODO_STATE.mode) todoModeSet(next)
+          })
+        },
+      }, h('span', { className: 'dwc-view-label-text' }, props.text), Icon(ICON_CHEVRON))
+    }
+
+    /** 折叠成图标条时的视图开关；宽态由标题本身承担，这里不重复渲染。 */
+    function TodoModeMenu(props) {
+      var t = props.t
+      var wide = props.wide !== false
+      useEffect(function () {
+        if (wide) return undefined
+        todoSet({ headerMenu: true })
+        return function () { todoSet({ headerMenu: false }) }
+      }, [wide])
+      if (wide) return null
+      return h('button', {
+        type: 'button',
+        className: 'dwc-mode-trigger is-rail',
+        title: t('todoSwitch'),
+        'aria-label': t('todoSwitch'),
+        'aria-haspopup': 'menu',
+        onClick: function (event) {
+          event.stopPropagation()
+          todoModeMenuOpen(event.currentTarget, t, function (next) {
+            if (next !== TODO_STATE.mode) todoModeSet(next)
+          })
+        },
+      }, Icon(ICON_TODO))
     }
 
     function TodoToggle(props) {
       var state = useTodoState()
       var t = props.t
+      // header 下拉已经在了就不再占底部位置
+      if (state.headerMenu) return null
       var active = state.mode
       var count = 0
       for (var i = 0; i < state.todos.length; i++) {
@@ -683,14 +894,32 @@ window.__ModuleLoader__.load({
       count > 0 ? h('span', { className: 'dwc-todo-count' }, String(count)) : null)
     }
 
-    function todoRow(todo, t, listed, services, refresh, done) {
+    function todoRow(todo, t, listed, services, refresh, done, lastActive, statusOf, currentId) {
       var hasSession = typeof listed === 'function' && listed(todo.sessionId)
+      var isCurrent = typeof currentId === 'string' && currentId !== '' && todo.sessionId === currentId
       var title = todo.title || '未命名待办'
       var stateText = done ? '' : (todo.state || todo.goal || '')
+      // 状态优先级跟 dsh 侧栏会话行一致：待处理 > 运行中 > 刚结束 > 空闲。
+      // 拿不到状态钩子（老版本 dsh）就不画，别把所有待办都标成空闲。
+      var badge = null
+      var live = typeof statusOf === 'function' ? statusOf(todo.sessionId) : undefined
+      if (!done && hasSession && live !== undefined) {
+        var kind = live.kind
+        if (kind === 'approval') badge = { tone: 'warning', label: t('todoStatusApproval') }
+        else if (kind === 'plan-review') badge = { tone: 'warning', label: t('todoStatusReview') }
+        else if (kind === 'question') badge = { tone: 'warning', label: t('todoStatusAnswer') }
+        else if (live.running === true) badge = { tone: 'ongoing', label: t('todoStatusWorking') }
+        else if (live.finished === true) badge = { tone: 'done', label: t('todoStatusFinished') }
+        else badge = { tone: 'idle', label: t('todoStatusIdle') }
+      }
       var meta = []
-      if (Array.isArray(todo.scope) && todo.scope.length > 0) meta.push(t('todoScopeCount', { n: todo.scope.length }))
-      else meta.push(t('todoNoScope'))
-      if (todo.updatedAt) meta.push(t('todoUpdated', { time: shortTime(todo.updatedAt) }))
+      if (Array.isArray(todo.scope) && todo.scope.length > 0) {
+        meta.push(t(todo.scope.length === 1 ? 'todoScopeOne' : 'todoScopeCount', { n: todo.scope.length }))
+      }
+      // 显示当前会话的最后活动时间，拿不到才退回记录上的更新时间。
+      var active = typeof lastActive === 'function' ? lastActive(todo.sessionId) : undefined
+      if (active !== undefined) meta.push(t('todoLastActive', { time: shortTime(active) }))
+      else if (todo.updatedAt) meta.push(t('todoUpdated', { time: shortTime(todo.updatedAt) }))
       var openSession = function () {
         if (!hasSession) return
         var live = typeof services === 'function' ? services() : {}
@@ -700,11 +929,11 @@ window.__ModuleLoader__.load({
           console.warn('[dsh-project] todo open failed', error)
         }
       }
-      return h('div', { className: 'dwc-todo-item', key: todo.id },
+      return h('div', { className: 'dwc-todo-item' + (isCurrent ? ' is-current' : ''), key: todo.id },
         h('div', { className: 'dwc-todo-item-top' },
           h('button', { type: 'button', className: 'dwc-todo-item-title', title: title, onClick: openSession }, title),
-          done ? null : h('div', { className: 'dwc-todo-acts' },
-            hasSession ? h('button', {
+          h('div', { className: 'dwc-todo-acts' },
+            !done && hasSession ? h('button', {
               type: 'button',
               className: 'dwc-todo-act',
               onClick: function (event) { event.stopPropagation(); runTodoTidy(todo, t, refresh, services) },
@@ -712,8 +941,18 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button',
               className: 'dwc-todo-act',
+              onClick: function (event) { event.stopPropagation(); todoEditDialog(todo, t, services, refresh) },
+            }, t('todoEdit')),
+            done ? null : h('button', {
+              type: 'button',
+              className: 'dwc-todo-act',
               onClick: function (event) { event.stopPropagation(); todoCloseDialog(todo, t, services, refresh) },
-            }, t('todoClose')))),
+            }, t('todoClose')),
+            h('button', {
+              type: 'button',
+              className: 'dwc-todo-act is-danger',
+              onClick: function (event) { event.stopPropagation(); todoDeleteDialog(todo, t, services, refresh) },
+            }, t('todoDelete')))),
         stateText !== '' ? h('div', { className: 'dwc-todo-item-state' }, stateText) : null,
         !done && !hasSession ? h('div', { className: 'dwc-todo-item-state is-missing' },
           t('todoSessionMissing'),
@@ -723,6 +962,14 @@ window.__ModuleLoader__.load({
             onClick: function (event) { event.stopPropagation(); todoReopen(todo, t, services, refresh) },
           }, t('todoReopen'))) : null,
         h('div', { className: 'dwc-todo-item-meta' },
+          badge !== null ? h('span', {
+            className: 'dwc-todo-status is-' + badge.tone,
+            title: badge.label,
+          },
+          badge.tone === 'ongoing'
+            ? h('span', { className: 'dwc-todo-status-icon', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: ICON_SPIN } })
+            : h('span', { className: 'dwc-todo-dot', 'aria-hidden': 'true' }),
+          h('span', null, badge.label)) : null,
           meta.map(function (text, index) { return h('span', { key: index }, text) })))
     }
 
@@ -738,6 +985,81 @@ window.__ModuleLoader__.load({
       }) || ''
       var listed = function (id) {
         return id !== undefined && id !== null && ('|' + joined + '|').indexOf('|' + String(id) + '|') >= 0
+      }
+      // 会话列表里带着每条会话的最后活动时间，待办卡片直接用它。
+      var activity = readSessions(function (snapshot) {
+        var byId = snapshot !== undefined && snapshot !== null ? snapshot.byId : undefined
+        if (byId === undefined || byId === null) return ''
+        var parts = []
+        for (var key in byId) {
+          if (!Object.prototype.hasOwnProperty.call(byId, key)) continue
+          var row = byId[key]
+          if (row === undefined || row === null) continue
+          parts.push(key + '\u0001' + (typeof row.updatedAt === 'number' ? row.updatedAt : 0))
+        }
+        return parts.join('\u0002')
+      }) || ''
+      var activeAt = {}
+      if (activity !== '') {
+        var entries = activity.split('\u0002')
+        for (var e = 0; e < entries.length; e++) {
+          var pair = entries[e].split('\u0001')
+          var at = Number(pair[1])
+          if (pair[0] !== '' && at > 0) activeAt[pair[0]] = at
+        }
+      }
+      var lastActive = function (id) {
+        if (id === undefined || id === null) return undefined
+        return activeAt[String(id)]
+      }
+      // 会话的实时状态：useSessionStatus 是槽位自带的标准钩子，和侧栏会话行的圆点同源。
+      var readStatus = typeof props.useSessionStatus === 'function'
+        ? props.useSessionStatus
+        : function (selector) { return selector(undefined) }
+      var statusKey = readStatus(function (snapshot) {
+        if (snapshot === undefined || snapshot === null || typeof snapshot.forEach !== 'function') return ''
+        var parts = []
+        snapshot.forEach(function (row, id) {
+          if (row === undefined || row === null) return
+          var kind = row.pendingInteraction === undefined || row.pendingInteraction === null
+            ? ''
+            : String(row.pendingInteraction.kind || '')
+          parts.push(String(id)
+            + '\u0001' + (row.running === true ? '1' : (row.running === false ? '0' : ''))
+            + '\u0001' + kind
+            + '\u0001' + (row.completionUnread === true ? '1' : '0'))
+        })
+        return parts.join('\u0002')
+      }) || ''
+      var statusAt = {}
+      if (statusKey !== '') {
+        var statusEntries = statusKey.split('\u0002')
+        for (var si = 0; si < statusEntries.length; si++) {
+          var statusFields = statusEntries[si].split('\u0001')
+          statusAt[statusFields[0]] = {
+            running: statusFields[1] === '1' ? true : (statusFields[1] === '0' ? false : undefined),
+            kind: statusFields[2] || '',
+            finished: statusFields[3] === '1',
+          }
+        }
+      }
+      // 主视图里打开的会话：侧栏靠 retainedBy.mainView 标选中，这里用它标出对应的待办。
+      var currentId = readSessions(function (snapshot) {
+        var byId = snapshot !== undefined && snapshot !== null ? snapshot.byId : undefined
+        if (byId === undefined || byId === null) return ''
+        for (var key in byId) {
+          if (!Object.prototype.hasOwnProperty.call(byId, key)) continue
+          var row = byId[key]
+          if (row === undefined || row === null) continue
+          var retained = row.retainedBy
+          if (retained !== undefined && retained !== null && Number(retained.mainView) > 0) return String(key)
+        }
+        return ''
+      }) || ''
+      var hasStatusHook = typeof props.useSessionStatus === 'function'
+      var statusOf = function (id) {
+        if (!hasStatusHook || id === undefined || id === null) return undefined
+        return statusAt[String(id)]
       }
       useEffect(function () { void todoLoad() }, [])
       if (props.wide === false) {
@@ -761,9 +1083,17 @@ window.__ModuleLoader__.load({
       var refresh = function () { void todoLoad() }
       return h('div', { className: 'dwc-todo-browser' },
         h('div', { className: 'dwc-todo-head' },
-          h('h2', { className: 'dwc-todo-head-title' }, t('todoMode')),
+          // 待办模式的标题同样是下拉：点「待办 ⌄」切回工作区。
+          h('h2', { className: 'dwc-todo-head-title' },
+            h(ViewLabel, { t: t, text: t('todoMode') })),
           h('button', { type: 'button', className: 'dwc-todo-act', title: t('todoRefresh'), onClick: refresh }, Icon(ICON_REFRESH)),
-          h('button', { type: 'button', className: 'dwc-todo-act', title: t('todoNewTitle'), onClick: function () { todoCreateDialog(t, services, refresh) } }, Icon(ICON_ADD), t('todoNew'))),
+          h('button', {
+            type: 'button',
+            className: 'dwc-todo-act',
+            title: t('todoNewTitle'),
+            'aria-label': t('todoNewTitle'),
+            onClick: function () { todoCreateDialog(t, services, refresh) },
+          }, Icon(ICON_ADD))),
         state.error !== '' ? h('div', { className: 'dwc-todo-error' },
           state.error,
           h('button', { type: 'button', className: 'dwc-todo-act', onClick: refresh }, t('todoRetry'))) : null,
@@ -771,12 +1101,12 @@ window.__ModuleLoader__.load({
           h('div', null, t('todoEmpty')),
           h('div', null, t('todoEmptyHint'))) : null,
         h('div', { className: 'dwc-todo-list' }, open.map(function (todo) {
-          return todoRow(todo, t, listed, services, refresh, false)
+          return todoRow(todo, t, listed, services, refresh, false, lastActive, statusOf, currentId)
         })),
         done.length > 0 ? h('div', { className: 'dwc-todo-done' },
           h('button', { type: 'button', className: 'dwc-todo-done-toggle', onClick: function () { todoSet({ doneOpen: !TODO_STATE.doneOpen }) } }, t('todoDoneCount', { n: done.length })),
           TODO_STATE.doneOpen ? h('div', { className: 'dwc-todo-list' }, done.map(function (todo) {
-            return todoRow(todo, t, listed, services, refresh, true)
+            return todoRow(todo, t, listed, services, refresh, true, lastActive, statusOf, currentId)
           })) : null) : null)
     }
 
@@ -790,6 +1120,16 @@ window.__ModuleLoader__.load({
         var row = state.byId[sessionId]
         return row === undefined ? undefined : row.cwd
       }) || ''
+      var sessionTitle = readCwd(function (state) {
+        var row = state.byId[sessionId]
+        return row === undefined ? '' : (row.displayTitle || row.title || '')
+      }) || ''
+      // 待办会话挂的是共用工作区，标题应该跟待办列表一致，不用会话名。
+      var todoState = useTodoState()
+      var todo = todoForSession(todoState.todos, sessionId)
+      useEffect(function () {
+        if (!todoState.loaded && !todoState.loading) void todoLoad()
+      }, [todoState.loaded, todoState.loading])
       var nameState = useState(basenameOf(cwd))
       var name = nameState[0]
       var setName = nameState[1]
@@ -812,12 +1152,16 @@ window.__ModuleLoader__.load({
         }
         return undefined
       })
-      var label = workspaceTitle || (name === '' ? t('context') : name)
+      // 待办会话的名字以待办为准：会话标题是模型按内容起的，会跟列表里的名字对不上。
+      var label = todo !== null
+        ? (todo.title || sessionTitle || t('todoMode'))
+        : (workspaceTitle || (name === '' ? t('context') : name))
+      var triggerTitle = todo !== null ? t('todoTriggerTitle', { name: label }) : t('triggerTitle', { name: label })
       return h('button', {
         type: 'button',
         className: 'dwc-trigger',
-        title: t('triggerTitle', { name: label }),
-        'aria-label': t('triggerTitle', { name: label }),
+        title: triggerTitle,
+        'aria-label': triggerTitle,
         'aria-expanded': isOpen,
         'aria-controls': 'dsh-project-panel',
         onClick: function () {
@@ -857,6 +1201,13 @@ window.__ModuleLoader__.load({
       var t = props.t
       var sessionId = props.sessionId
       var cwd = props.cwd || ''
+      // 待办会话没有工作区：面板只留状态，不读也不写 workspace 上下文。
+      var todoState = useTodoState()
+      var todo = todoForSession(todoState.todos, sessionId)
+      var isTodo = todo !== null
+      useEffect(function () {
+        if (!todoState.loaded && !todoState.loading) void todoLoad()
+      }, [todoState.loaded, todoState.loading])
 
       var phaseState = useState('loading')
       var phase = phaseState[0]
@@ -955,8 +1306,19 @@ window.__ModuleLoader__.load({
       }
 
       useEffect(function () {
+        if (isTodo) {
+          setPhase('ready')
+          return
+        }
         load()
-      }, [sessionId, cwd])
+      }, [sessionId, cwd, isTodo])
+
+      // 待办面板只有一个标签：直接切到状态并拉一次。
+      useEffect(function () {
+        if (!isTodo) return
+        setTab('status')
+        loadStatus()
+      }, [isTodo, sessionId])
 
       // 切了会话，状态也必须跟着换：只读当前会话自己的那一份。
       useEffect(function () {
@@ -1163,24 +1525,29 @@ window.__ModuleLoader__.load({
       var header = h('div', { className: 'dwc-panel-top' },
         h('div', { className: 'dwc-head' },
           h('div', { className: 'dwc-title-row' },
-            h('h2', { className: 'dwc-ws' }, data !== null ? data.workspace.title : t('title')),
-            data !== null ? h('span', { className: 'dwc-chip' + (data.context.injectable ? ' is-active' : '') }, data.context.injectable ? t('active') : t('notSet')) : null),
-          h('p', { className: 'dwc-sub' }, t('subtitle')),
-          data !== null ? h('p', { className: 'dwc-path' },
+            h('h2', { className: 'dwc-ws' }, isTodo ? (todo.title || t('todoMode')) : data !== null ? data.workspace.title : t('title')),
+            !isTodo && data !== null ? h('span', { className: 'dwc-chip' + (data.context.injectable ? ' is-active' : '') }, data.context.injectable ? t('active') : t('notSet')) : null),
+          h('p', { className: 'dwc-sub' }, isTodo ? t('todoPanelSubtitle') : t('subtitle')),
+          !isTodo && data !== null ? h('p', { className: 'dwc-path' },
             h('code', { title: data.context.absolutePath }, data.context.displayPath),
             data.workspace.registered === false ? h('span', null, t('notRegistered')) : null) : null),
         h('button', { type: 'button', ref: closeRef, className: 'dwc-iconbtn', title: t('close'), 'aria-label': t('close'), onClick: requestClose }, Icon(ICON_CLOSE)))
 
       // 预览是一次性动作，不占常驻标签：工具栏最右边一个不起眼的眼睛。
-      var toolbar = h('div', { className: 'dwc-toolbar' },
-        h('button', { type: 'button', className: 'dwc-tab' + (tab === 'edit' ? ' is-active' : ''), onClick: function () { switchTab('edit') } }, t('edit')),
-        h('button', { type: 'button', className: 'dwc-tab' + (tab === 'status' ? ' is-active' : ''), onClick: function () { switchTab('status') } }, t('statusTab')),
-        h('span', { className: 'dwc-spacer' }),
-        tab === 'status' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('statusRefresh'), 'aria-label': t('statusRefresh'), onClick: loadStatus, disabled: statusPhase === 'loading' }, Icon(ICON_REFRESH)) : null,
-        tab === 'preview' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('refresh'), 'aria-label': t('refresh'), onClick: loadPreview, disabled: previewBusy }, Icon(ICON_REFRESH)) : null,
-        h('button', { type: 'button', className: 'dwc-iconbtn' + (tab === 'preview' ? ' is-active' : ''), title: t('preview'), 'aria-label': t('preview'), 'aria-pressed': tab === 'preview', onClick: function () { switchTab(tab === 'preview' ? 'edit' : 'preview') } }, Icon(ICON_EYE)),
-        h('button', { type: 'button', className: 'dwc-iconbtn', title: t('reload'), 'aria-label': t('reload'), onClick: reload, disabled: busy }, Icon(ICON_REFRESH)),
-        h('button', { type: 'button', className: 'dwc-iconbtn', title: t('open'), 'aria-label': t('open'), onClick: openInApp, disabled: busy || data === null || data.context.exists !== true }, Icon(ICON_OPEN)))
+      var toolbar = isTodo
+        ? h('div', { className: 'dwc-toolbar' },
+            h('button', { type: 'button', className: 'dwc-tab is-active' }, t('statusTab')),
+            h('span', { className: 'dwc-spacer' }),
+            h('button', { type: 'button', className: 'dwc-iconbtn', title: t('statusRefresh'), 'aria-label': t('statusRefresh'), onClick: loadStatus, disabled: statusPhase === 'loading' }, Icon(ICON_REFRESH)))
+        : h('div', { className: 'dwc-toolbar' },
+            h('button', { type: 'button', className: 'dwc-tab' + (tab === 'edit' ? ' is-active' : ''), onClick: function () { switchTab('edit') } }, t('edit')),
+            h('button', { type: 'button', className: 'dwc-tab' + (tab === 'status' ? ' is-active' : ''), onClick: function () { switchTab('status') } }, t('statusTab')),
+            h('span', { className: 'dwc-spacer' }),
+            tab === 'status' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('statusRefresh'), 'aria-label': t('statusRefresh'), onClick: loadStatus, disabled: statusPhase === 'loading' }, Icon(ICON_REFRESH)) : null,
+            tab === 'preview' ? h('button', { type: 'button', className: 'dwc-iconbtn', title: t('refresh'), 'aria-label': t('refresh'), onClick: loadPreview, disabled: previewBusy }, Icon(ICON_REFRESH)) : null,
+            h('button', { type: 'button', className: 'dwc-iconbtn' + (tab === 'preview' ? ' is-active' : ''), title: t('preview'), 'aria-label': t('preview'), 'aria-pressed': tab === 'preview', onClick: function () { switchTab(tab === 'preview' ? 'edit' : 'preview') } }, Icon(ICON_EYE)),
+            h('button', { type: 'button', className: 'dwc-iconbtn', title: t('reload'), 'aria-label': t('reload'), onClick: reload, disabled: busy }, Icon(ICON_REFRESH)),
+            h('button', { type: 'button', className: 'dwc-iconbtn', title: t('open'), 'aria-label': t('open'), onClick: openInApp, disabled: busy || data === null || data.context.exists !== true }, Icon(ICON_OPEN)))
 
       var structureLabel = t('structure') + ' ' + filledCount + '/' + sections.length
         + (injectable && filledCount === 0 ? ' · ' + t('freeform') : '')
@@ -1320,19 +1687,21 @@ window.__ModuleLoader__.load({
         id: 'dsh-project-panel',
         className: 'dwc-panel',
         role: 'region',
-        'aria-label': t('title'),
+        'aria-label': isTodo ? t('todoMode') : t('title'),
       },
           header,
           noticeView,
           phase === 'error' ? null : toolbar,
-          phase === 'error' ? null : tab === 'edit' ? structure : null,
-          phase === 'loading'
-            ? h('div', { className: 'dwc-preview is-empty' }, t('loading'))
-            : phase === 'error'
-              ? h('div', { className: 'dwc-preview is-error' }, h('button', { type: 'button', className: 'dwc-btn', onClick: load }, Icon(ICON_REFRESH), t('reload')))
-              : (tab === 'edit' ? editor : tab === 'status' ? statusView : previewView),
+          phase === 'error' || isTodo ? null : tab === 'edit' ? structure : null,
+          isTodo
+            ? statusView
+            : phase === 'loading'
+              ? h('div', { className: 'dwc-preview is-empty' }, t('loading'))
+              : phase === 'error'
+                ? h('div', { className: 'dwc-preview is-error' }, h('button', { type: 'button', className: 'dwc-btn', onClick: load }, Icon(ICON_REFRESH), t('reload')))
+                : (tab === 'edit' ? editor : tab === 'status' ? statusView : previewView),
           confirmBar,
-          phase === 'error' ? null : footer)
+          isTodo || phase === 'error' ? null : footer)
     }
 
 
@@ -1476,6 +1845,33 @@ window.__ModuleLoader__.load({
       return { body: body, foot: foot, close: close, isClosed: function () { return closed } }
     }
 
+    /** 建/编辑待办共用的范围输入框。 */
+    function todoScopeField(t, value) {
+      var field = tidyEl('label', 'dwc-todo-field')
+      field.appendChild(tidyEl('span', 'dwc-todo-label', t('todoScopeLabel')))
+      var input = document.createElement('textarea')
+      input.className = 'dwc-todo-text'
+      input.rows = 4
+      input.placeholder = t('todoScopePlaceholder')
+      input.value = value || ''
+      field.appendChild(input)
+      field.appendChild(tidyEl('div', 'dst-note', t('todoScopeHint')))
+      return { field: field, input: input }
+    }
+
+    /** 一行一个绝对路径；有相对路径就返回错误文案。 */
+    function todoReadScope(input, t) {
+      var scope = input.value.split(/\r?\n/).map(function (line) {
+        return line.trim()
+      }).filter(function (line) {
+        return line !== ''
+      })
+      for (var i = 0; i < scope.length; i++) {
+        if (!isAbsolutePath(scope[i])) return { error: t('todoScopeInvalid', { path: scope[i] }) }
+      }
+      return { scope: scope }
+    }
+
     function todoCreateDialog(t, services, refresh) {
       var ui = todoDialogShell(t, t('todoNewTitle'))
       var titleField = tidyEl('label', 'dwc-todo-field')
@@ -1486,15 +1882,8 @@ window.__ModuleLoader__.load({
       titleField.appendChild(titleInput)
       ui.body.appendChild(titleField)
 
-      var scopeField = tidyEl('label', 'dwc-todo-field')
-      scopeField.appendChild(tidyEl('span', 'dwc-todo-label', t('todoScopeLabel')))
-      var scopeInput = document.createElement('textarea')
-      scopeInput.className = 'dwc-todo-text'
-      scopeInput.rows = 4
-      scopeInput.placeholder = t('todoScopePlaceholder')
-      scopeField.appendChild(scopeInput)
-      scopeField.appendChild(tidyEl('div', 'dst-note', t('todoScopeHint')))
-      ui.body.appendChild(scopeField)
+      var scopeField = todoScopeField(t, '')
+      ui.body.appendChild(scopeField.field)
 
       var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
       cancel.type = 'button'
@@ -1522,17 +1911,12 @@ window.__ModuleLoader__.load({
           titleInput.focus()
           return
         }
-        var scope = scopeInput.value.split(/\r?\n/).map(function (line) {
-          return line.trim()
-        }).filter(function (line) {
-          return line !== ''
-        })
-        for (var i = 0; i < scope.length; i++) {
-          if (!isAbsolutePath(scope[i])) {
-            window.alert(t('todoScopeInvalid', { path: scope[i] }))
-            return
-          }
+        var scopeResult = todoReadScope(scopeField.input, t)
+        if (scopeResult.error !== undefined) {
+          window.alert(scopeResult.error)
+          return
         }
+        var scope = scopeResult.scope
         var live = typeof services === 'function' ? services() : {}
         var sessions = live.sessions
         if (!sessions || typeof sessions.create !== 'function') {
@@ -1541,19 +1925,27 @@ window.__ModuleLoader__.load({
         }
         confirm.disabled = true
         confirm.textContent = t('todoCreating')
-        todoRequest('/todos/prepare', {}).then(function (prepared) {
-          if (!prepared.ok) throw new Error(tidyMessage(prepared, t))
-          var data = prepared.data || {}
-          return Promise.resolve(sessions.create({ cwd: data.cwd })).then(function (sessionId) {
+        var prepared = null
+        todoRequest('/todos/prepare', { title: title }).then(function (preparedResult) {
+          if (!preparedResult.ok) throw new Error(tidyMessage(preparedResult, t))
+          var data = preparedResult.data || {}
+          prepared = data
+          // 会话开在待办共用工作区里：不这么做，dsh 会把它当成没有归属的空会话，
+          // 要求先选文件夹，选了之后另建一条会话，待办手里这条就丢了。
+          return todoStartSession(services, data.workspaceId, data.cwd).then(function (sessionId) {
             return todoRequest('/todos/create', {
               id: data.id,
               title: title,
               scope: scope,
               sessionId: sessionId,
+              cwd: data.cwd,
+              workspaceId: data.workspaceId,
             }).then(function (created) {
               if (!created.ok) {
                 tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
-                throw new Error(tidyMessage(created, t))
+                var failure = new Error(tidyMessage(created, t))
+                failure.status = created.status
+                throw failure
               }
               ui.close()
               void todoLoad()
@@ -1567,11 +1959,155 @@ window.__ModuleLoader__.load({
             })
           })
         }).catch(function (error) {
+          // 共用的工作区可能还有别的待办在用：这一步失败只清掉这次准备出来的空记录，
+          // 一条待办都不剩时 Host 才会把共用工作区收掉。
+          if (prepared !== null && error.status !== 409) void todoDiscardPrepared(prepared)
           confirm.disabled = false
           confirm.textContent = t('todoCreate')
           window.alert(t('todoCreateFailed', { message: tidyErrorText(error, t) }))
         })
       }
+    }
+
+    /** 在待办共用工作区里开一条会话；工作区没了就退回 cwd，至少能用。 */
+    function todoStartSession(services, workspaceId, cwd) {
+      var live = typeof services === 'function' ? services() : {}
+      var sessions = live.sessions
+      if (!sessions || typeof sessions.create !== 'function') {
+        return Promise.reject(new Error('sessions unavailable'))
+      }
+      if (typeof workspaceId === 'string' && workspaceId !== '') {
+        return Promise.resolve(sessions.create({ workspaceId: workspaceId })).catch(function (error) {
+          console.warn('[dsh-project] todo workspace session failed, falling back to cwd', error)
+          return Promise.resolve(sessions.create({ cwd: cwd }))
+        })
+      }
+      return Promise.resolve(sessions.create({ cwd: cwd }))
+    }
+
+    /** 准备到一半就放弃：删掉这次的空记录；共用工作区由 Host 按剩余待办数决定收不收。 */
+    function todoDiscardPrepared(data) {
+      if (data === null || typeof data !== 'object' || typeof data.id !== 'string' || data.id === '') return Promise.resolve()
+      return todoRequest('/todos/delete', {
+        todoId: data.id,
+        workspaceId: typeof data.workspaceId === 'string' ? data.workspaceId : '',
+      }).catch(function (error) {
+        console.warn('[dsh-project] todo discard failed', error)
+      })
+    }
+
+    function todoEditDialog(todo, t, services, refresh) {
+      var ui = todoDialogShell(t, t('todoEditTitle'))
+      var titleField = tidyEl('label', 'dwc-todo-field')
+      titleField.appendChild(tidyEl('span', 'dwc-todo-label', t('todoTitleLabel')))
+      var titleInput = document.createElement('input')
+      titleInput.className = 'dwc-todo-text'
+      titleInput.placeholder = t('todoTitlePlaceholder')
+      titleInput.value = todo.title || ''
+      titleField.appendChild(titleInput)
+      ui.body.appendChild(titleField)
+
+      var scopeField = todoScopeField(t, Array.isArray(todo.scope) ? todo.scope.join('\n') : '')
+      ui.body.appendChild(scopeField.field)
+
+      var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', ui.close)
+      var confirm = tidyEl('button', 'dst-btn', t('todoSave'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+
+      titleInput.focus()
+      titleInput.select()
+      titleInput.addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault()
+          submit()
+        }
+      })
+      confirm.addEventListener('click', submit)
+
+      function submit() {
+        if (confirm.disabled) return
+        var title = titleInput.value.trim()
+        if (title === '') {
+          titleInput.focus()
+          return
+        }
+        var scopeResult = todoReadScope(scopeField.input, t)
+        if (scopeResult.error !== undefined) {
+          window.alert(scopeResult.error)
+          return
+        }
+        confirm.disabled = true
+        todoRequest('/todos/edit', { todoId: todo.id, title: title, scope: scopeResult.scope }).then(function (result) {
+          if (!result.ok) throw new Error(tidyMessage(result, t))
+          ui.close()
+          void todoLoad()
+          // 会话标题是侧栏上的名字，跟着待办标题改一次，别让两处打架。
+          if (title !== todo.title && typeof todo.sessionId === 'string' && todo.sessionId !== '') {
+            var live = typeof services === 'function' ? services() : {}
+            tidyRenameSession(live.sessions, todo.sessionId, title).catch(function () {})
+          }
+        }).catch(function (error) {
+          confirm.disabled = false
+          window.alert(t('todoEditFailed', { message: tidyErrorText(error, t) }))
+        })
+      }
+    }
+
+    function todoDeleteDialog(todo, t, services, refresh) {
+      var ui = todoDialogShell(t, t('todoDeleteTitle'))
+      ui.body.appendChild(tidyEl('div', 'dst-note', t('todoDeleteConfirm', { title: todo.title || '未命名待办' })))
+      var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', ui.close)
+      var confirm = tidyEl('button', 'dst-btn', t('todoDelete'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+      confirm.addEventListener('click', function () {
+        if (confirm.disabled) return
+        confirm.disabled = true
+        todoRequest('/todos/delete', {
+          todoId: todo.id,
+          workspaceId: typeof todo.workspaceId === 'string' ? todo.workspaceId : '',
+        }).then(function (result) {
+          if (!result.ok) throw new Error(tidyMessage(result, t))
+          ui.close()
+          void todoLoad()
+          // 先删记录再删会话：删失败只留一条孤儿会话，不会出现指向死记录的待办。
+          if (typeof todo.sessionId === 'string' && todo.sessionId !== '') {
+            setTimeout(function () { todoPurgeSession(todo.sessionId, t, 0) }, 200)
+          }
+        }).catch(function (error) {
+          confirm.disabled = false
+          window.alert(t('todoDeleteFailed', { message: tidyErrorText(error, t) }))
+        })
+      })
+    }
+
+    /** 待办没了，把它的会话也删掉；被占用就退让着重试几次。 */
+    function todoPurgeSession(sessionId, t, attempt) {
+      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+        if (result.ok) {
+          void todoLoad()
+          return
+        }
+        if (result.status === 409 && attempt < 10) {
+          setTimeout(function () { todoPurgeSession(sessionId, t, attempt + 1) }, 800)
+          return
+        }
+        window.alert(t('todoDeleteSessionLeft', { message: tidyMessage(result, t) }))
+      }).catch(function (error) {
+        console.warn('[dsh-project] todo session delete failed', error)
+        window.alert(t('todoDeleteSessionLeft', { message: tidyErrorText(error, t) }))
+      })
     }
 
     function todoCloseDialog(todo, t, services, refresh) {
@@ -1615,7 +2151,7 @@ window.__ModuleLoader__.load({
         window.alert(t('todoReopenFailed', { message: t('todoSessionMissingHint') }))
         return
       }
-      Promise.resolve(sessions.create({ cwd: cwd })).then(function (sessionId) {
+      todoStartSession(services, todo.workspaceId, cwd).then(function (sessionId) {
         return todoRequest('/todos/bind', { todoId: todo.id, sessionId: sessionId }).then(function (result) {
           if (!result.ok) {
             tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
@@ -1941,16 +2477,18 @@ window.__ModuleLoader__.load({
           ? result.data.workspaceId
           : tidyWorkspaceId(live.workspaces, sessionId)
         var target
-        if (todoId !== undefined) {
-          target = todoCwd !== '' ? { cwd: todoCwd } : undefined
-        } else if (workspaceId !== undefined) {
+        var hasWorkspace = typeof workspaceId === 'string' && workspaceId !== ''
+        // 工作区优先：待办也开在自己的工作区里，新会话才不会又要求选文件夹。
+        if (hasWorkspace) {
           target = { workspaceId: workspaceId }
+        } else if (todoId !== undefined) {
+          target = todoCwd !== '' ? { cwd: todoCwd } : undefined
         } else if (typeof result.data.cwd === 'string' && result.data.cwd !== '') {
           target = { cwd: result.data.cwd }
         }
-        // 待办必须拿到自己的草稿目录；普通会话必须有工作区。缺一样就不建。
+        // 待办要工作区或自己的草稿目录；普通会话必须有工作区。缺一样就不建。
         var creatable = sessions && typeof sessions.create === 'function' && target !== undefined
-          && (todoId !== undefined ? todoCwd !== '' : workspaceId !== undefined)
+          && (todoId !== undefined ? (hasWorkspace || todoCwd !== '') : hasWorkspace)
         if (!creatable) {
           close()
           console.warn('[dsh-project] tidy inheritance unavailable', {
@@ -2078,17 +2616,47 @@ window.__ModuleLoader__.load({
           }
         }
         function mountTodoBrowser() {
-          if (todoBrowserDispose !== null) return
-          todoBrowserDispose = ctx.slots.inject('sidebar.workspaces', function () {
-            return ctx.slots.register({ name: 'sidebar.workspaces', locale: NS }, function (props) {
-              return h(TodoBrowser, Object.assign({}, props, { t: t, services: todoServices }))
-            })
+          if (todoBrowserDispose !== null) return true
+          var failed = false
+          function giveUp(error) {
+            failed = true
+            console.warn('[dsh-project] todo browser mount failed', error)
+            todoBrowserDispose = null
+            todoSet({ mode: false })
+            try { window.localStorage.setItem('dsh-project:todo-mode', '0') } catch { /* 隐私模式 */ }
+          }
+          // priority -1：比自带浏览器（0）低，single 槽按优先级只渲染一个，
+          // 所以这里是「压住」而不是「抢同一格」。注销就把浏览器原样露回来。
+          // 不要再声明 header.action：它由 ui-workspace 的浏览器条目声明，
+          // 声明两次会抛 already declared，连带把浏览器注册也搞死。
+          var dispose = ctx.slots.inject('sidebar.workspaces', function () {
+            try {
+              return ctx.slots.register({
+                name: 'sidebar.workspaces',
+                priority: -1,
+                locale: NS,
+              }, function (props) {
+                return h(TodoBrowser, Object.assign({}, props, { t: t, services: todoServices }))
+              })
+            } catch (error) {
+              giveUp(error)
+              return function () {}
+            }
           })
+          // 插槽已经声明时 inject 同步执行，上面的 catch 跑在赋值之前；
+          // 异步执行时 catch 自己会把 todoBrowserDispose 清掉。
+          if (failed) {
+            todoBrowserDispose = null
+            return false
+          }
+          todoBrowserDispose = dispose
+          return true
         }
         function unmountTodoBrowser() {
-          if (todoBrowserDispose === null) return
+          if (todoBrowserDispose === null) return true
           todoBrowserDispose()
           todoBrowserDispose = null
+          return true
         }
         TODO_MOUNT.on = mountTodoBrowser
         TODO_MOUNT.off = unmountTodoBrowser
@@ -2106,6 +2674,34 @@ window.__ModuleLoader__.load({
             })
           })
         }, 'dsh-project: todo toggle')
+
+        // 标题本身就是下拉：替掉 workspace 浏览区的「工作区」文字。
+        ctx.effect(function () {
+          return ctx.slots.inject('sidebar.workspaces.header.label', function () {
+            return ctx.slots.register({
+              name: 'sidebar.workspaces.header.label',
+              locale: NS,
+            }, function (props) {
+              return h(ViewLabel, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: view label')
+
+        // 折叠成图标条时，标题不渲染，右下角给一个图标开关。
+        // 没有 label 插槽的 dsh 版本会自动退回底部开关。
+        ctx.effect(function () {
+          return ctx.slots.inject('sidebar.workspaces.header.action', function () {
+            return ctx.slots.register({
+              name: 'sidebar.workspaces.header.action',
+              // list 槽必须给 id，否则注册直接抛错，整个下拉都不会出现。
+              id: 'project-view-switch',
+              order: 20,
+              locale: NS,
+            }, function (props) {
+              return h(TodoModeMenu, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: todo view menu')
 
         // 记住上次开着还是关着；刷新页面后模式不跳回工作区。
         try {

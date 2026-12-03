@@ -38,7 +38,7 @@ import {
   writeContextFile,
   ContextConflictError,
 } from './context.js'
-import { installStatus } from './status.js'
+import { installStatus, resolveStatusConfig, findTodoBySessionSync } from './status.js'
 
 const BASE_PATH = '/plugins/dsh-project'
 const CONTEXT_ROUTE = BASE_PATH + '/context'
@@ -135,12 +135,24 @@ function parseUrl(req) {
  * 建运行时：解析工作区、读文件（带 stat 缓存）、渲染提示词（带版本缓存）。
  * @param {import('@deepseek-ai/cordis').Context} ctx - host context。
  * @param {{file: string, maxChars: number}} config - 已解析配置。
+ * @param {unknown} rawConfig - loader 原始配置，待办目录要按它解析。
  */
-function createRuntime(ctx, config) {
+function createRuntime(ctx, config, rawConfig) {
   /** @type {Map<string, {mtimeMs: number, size: number, exists: boolean, content: string, version: string, bytes: number}>} */
   const fileCache = new Map()
   /** @type {Map<string, {key: string, prompt: string}>} */
   const promptCache = new Map()
+  const todoConfig = resolveStatusConfig(rawConfig)
+
+  /** 这条会话是不是某个待办的当前会话。待办不挂工作区，不该读工作区上下文。 */
+  function isTodoSession(sessionId) {
+    if (typeof sessionId !== 'string' || sessionId === '') return false
+    try {
+      return findTodoBySessionSync(todoConfig, sessionId) !== undefined
+    } catch {
+      return false
+    }
+  }
 
   /** 取已注册工作区；服务缺失或读失败时返回空表。 */
   function listWorkspaces() {
@@ -240,6 +252,7 @@ function createRuntime(ctx, config) {
   function promptFor(assembleContext) {
     const session = assembleContext?.agent?.session
     if (session === undefined || session === null) return ''
+    if (isTodoSession(session.id)) return ''
     let cwd
     try {
       cwd = cwdFor(session)
@@ -275,7 +288,7 @@ function createRuntime(ctx, config) {
     return prompt
   }
 
-  return { config, listWorkspaces, cwdFor, rootFor, cachedContext, resolveTarget, promptFor }
+  return { config, listWorkspaces, cwdFor, rootFor, cachedContext, resolveTarget, promptFor, isTodoSession }
 }
 
 /**
@@ -434,6 +447,11 @@ function handlePreview(runtime, req, res) {
     sendFailure(res, 400, error?.code ?? 'bad-request', error instanceof Error ? error.message : String(error))
     return
   }
+  if (runtime.isTodoSession(target.sessionId)) {
+    // 待办会话不注入工作区上下文，预览也照实返回空。
+    sendJson(res, 200, { ok: true, prompt: '', chars: 0, exists: false, version: '' })
+    return
+  }
   const record = runtime.cachedContext(target.absolutePath)
   const prompt = record.exists
     ? renderContextPrompt({
@@ -524,7 +542,7 @@ export function apply(ctx, config) {
     return
   }
   const options = resolveConfig(config)
-  const runtime = createRuntime(ctx, options)
+  const runtime = createRuntime(ctx, options, config)
 
   installPrompt(ctx, runtime)
   installStatus(ctx, config)

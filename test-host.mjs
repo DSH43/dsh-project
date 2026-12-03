@@ -4,9 +4,9 @@
  */
 
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { apply } from './host.js'
 
@@ -45,6 +45,46 @@ const systemPrompt = {
   },
 }
 
+/** 假的工作区注册表：够跑通 create / get / delete / list 和标题、会话绑定。 */
+const workspaceRecords = new Map()
+const grantedRoots = []
+let workspaceSeq = 0
+function workspaceEntity(record) {
+  return {
+    id: record.id,
+    path: record.path,
+    get title() { return record.title },
+    async setTitle(title) { record.title = title },
+    async attachSession(sessionId) {
+      if (!record.sessions.includes(sessionId)) record.sessions.push(sessionId)
+    },
+    record,
+  }
+}
+const workspaceRegistry = {
+  list() {
+    return [
+      { path: workspace, title: '测试工作区' },
+      ...[...workspaceRecords.values()].map(record => ({ path: record.path, title: record.title })),
+    ]
+  },
+  async create(path, title) {
+    for (const record of workspaceRecords.values()) {
+      if (record.path === path) return workspaceEntity(record)
+    }
+    const record = { id: 'ws-' + (++workspaceSeq), path, title: title ?? '', sessions: [] }
+    workspaceRecords.set(record.id, record)
+    return workspaceEntity(record)
+  },
+  get(id) {
+    const record = workspaceRecords.get(id)
+    return record === undefined ? undefined : workspaceEntity(record)
+  },
+  async delete(id) {
+    return workspaceRecords.delete(id)
+  },
+}
+
 const ctx = {
   get(name) {
     if (name === 'webServer') {
@@ -59,8 +99,14 @@ const ctx = {
         },
       }
     }
-    if (name === 'workspaceRegistry') {
-      return { list: () => [{ path: workspace, title: '测试工作区' }] }
+    if (name === 'workspaceRegistry') return workspaceRegistry
+    if (name === 'sandboxPolicy') {
+      return {
+        registerWritableRoot(session, directory) {
+          grantedRoots.push({ sessionId: session?.id, directory })
+          return () => {}
+        },
+      }
     }
     if (name === 'workingDirectory') return { get: () => workspace }
     if (name === 'sessions') return { get: id => (id === 'session-1' ? session : undefined) }
@@ -81,7 +127,10 @@ const ctx = {
 function request(method, url, body, headers = { 'x-dsh-project': '1' }) {
   const req = body === undefined
     ? { method, url, headers }
-    : Object.assign(Readable.from([Buffer.from(JSON.stringify(body), 'utf8')]), { method, url, headers })
+    : Object.assign(
+      Readable.from([Buffer.from(JSON.stringify(body), 'utf8')]),
+      { method, url, headers: Object.assign({ 'content-type': 'application/json' }, headers) },
+    )
   const result = { status: 0, headers: {}, body: '' }
   const res = {
     writeHead(status, headers) {
@@ -104,7 +153,7 @@ function parseResult(result) {
 }
 
 await test('registers the prompt section and routes', () => {
-  apply(ctx, { file: '.dsh/context.md', maxChars: 4000 })
+  apply(ctx, { file: '.dsh/context.md', maxChars: 4000, todoDir: join(root, 'todos') })
   assert.ok(sections.has('workspace:context'))
   assert.equal(sections.get('workspace:context').order, 100)
   assert.ok(routes.has('/plugins/dsh-project/context'))
@@ -170,6 +219,143 @@ await test('rejects a stale base version with 409 and returns the disk content',
   assert.equal(result.status, 409)
   assert.equal(payload.code, 'conflict')
   assert.match(payload.current.context.content, /测试工作区，验证注入/)
+})
+
+await test('keeps the workspace context out of todo sessions', async () => {
+  const todos = join(root, 'todos')
+  const work = join(todos, 'todo-1', 'work')
+  mkdirSync(work, { recursive: true })
+  writeFileSync(join(todos, 'todo-1.json'), JSON.stringify({
+    id: 'todo-1', title: '待办一', status: 'open', sessionId: 'session-todo-1', cwd: work, scope: [],
+  }))
+  const todoSession = { id: 'session-todo-1', header: { cwd: work } }
+  assert.equal(sections.get('workspace:context').text({ agent: { session: todoSession } }), '')
+
+  const { req, res, result } = request('GET', '/plugins/dsh-project/preview?session=session-todo-1&cwd=' + encodeURIComponent(work))
+  await routes.get('/plugins/dsh-project/preview')(req, res)
+  const payload = parseResult(result)
+  assert.equal(payload.prompt, '')
+  assert.equal(payload.exists, false)
+})
+
+await test('prepares one shared workspace for every todo', async () => {
+  // 老版本把共用工作区的标题写成「待办」，升级后第一次 prepare 就该改成英文。
+  const shared = join(realpathSync.native(join(root, 'todos')), 'work')
+  mkdirSync(shared, { recursive: true })
+  await workspaceRegistry.create(shared, '待办')
+
+  const first = request('POST', '/plugins/dsh-project/todos/prepare', { title: '新待办' })
+  await routes.get('/plugins/dsh-project/todos/prepare')(first.req, first.res)
+  const a = parseResult(first.result)
+  assert.equal(a.ok, true)
+  assert.ok(a.id.startsWith('todo-'))
+  assert.ok(existsSync(a.cwd), 'shared draft directory exists')
+  assert.equal(a.cwd, shared)
+  const record = workspaceRecords.get(a.workspaceId)
+  assert.ok(record !== undefined, 'workspace registered for the shared directory')
+  assert.equal(record.path, a.cwd)
+  assert.equal(record.title, 'todos')
+
+  const second = request('POST', '/plugins/dsh-project/todos/prepare', { title: '另一条' })
+  await routes.get('/plugins/dsh-project/todos/prepare')(second.req, second.res)
+  const b = parseResult(second.result)
+  assert.equal(b.cwd, a.cwd, 'every todo shares one directory')
+  assert.equal(b.workspaceId, a.workspaceId, 'every todo shares one workspace')
+})
+
+await test('edits title and scope in one call, then deletes the todo', async () => {
+  const prepared = request('POST', '/plugins/dsh-project/todos/prepare', { title: '待改名' })
+  await routes.get('/plugins/dsh-project/todos/prepare')(prepared.req, prepared.res)
+  const data = parseResult(prepared.result)
+
+  const created = request('POST', '/plugins/dsh-project/todos/create', {
+    id: data.id,
+    title: '待改名',
+    sessionId: 'session-todo-2',
+    cwd: data.cwd,
+    workspaceId: data.workspaceId,
+    scope: [],
+  })
+  await routes.get('/plugins/dsh-project/todos/create')(created.req, created.res)
+  assert.equal(parseResult(created.result).ok, true)
+  const stored = JSON.parse(readFileSync(join(root, 'todos', data.id + '.json'), 'utf8'))
+  assert.equal(stored.workspaceId, data.workspaceId)
+  assert.equal(stored.cwd, data.cwd)
+
+  const scope = [join(root, 'workspace')]
+  const edited = request('POST', '/plugins/dsh-project/todos/edit', { todoId: data.id, title: '改好了', scope })
+  await routes.get('/plugins/dsh-project/todos/edit')(edited.req, edited.res)
+  const editedPayload = parseResult(edited.result)
+  assert.equal(editedPayload.ok, true)
+  assert.equal(editedPayload.todo.title, '改好了')
+  assert.equal(editedPayload.todo.project, '改好了')
+  assert.deepEqual(editedPayload.todo.scope, scope)
+  const afterEdit = JSON.parse(readFileSync(join(root, 'todos', data.id + '.json'), 'utf8'))
+  assert.equal(afterEdit.title, '改好了')
+  assert.deepEqual(afterEdit.scope, scope)
+  // 共用工作区的标题不跟着某一条待办改。
+  assert.equal(workspaceRecords.get(data.workspaceId).title, 'todos')
+
+  const relative = request('POST', '/plugins/dsh-project/todos/edit', { todoId: data.id, title: '改好了', scope: ['relative/path'] })
+  await routes.get('/plugins/dsh-project/todos/edit')(relative.req, relative.res)
+  assert.equal(relative.result.status, 400)
+
+  const empty = request('POST', '/plugins/dsh-project/todos/edit', { todoId: data.id, title: '  ' })
+  await routes.get('/plugins/dsh-project/todos/edit')(empty.req, empty.res)
+  assert.equal(empty.result.status, 400)
+
+  const deleted = request('POST', '/plugins/dsh-project/todos/delete', { todoId: data.id })
+  await routes.get('/plugins/dsh-project/todos/delete')(deleted.req, deleted.res)
+  assert.equal(parseResult(deleted.result).ok, true)
+  assert.equal(existsSync(join(root, 'todos', data.id + '.json')), false)
+  assert.ok(existsSync(data.cwd), 'shared directory survives a todo deletion')
+})
+
+await test('moves an old per-todo record onto the shared workspace', async () => {
+  assert.ok(existsSync(join(root, 'todos', 'todo-1', 'work')), 'legacy directory exists before the list')
+  const listed = request('POST', '/plugins/dsh-project/todos/list', {})
+  await routes.get('/plugins/dsh-project/todos/list')(listed.req, listed.res)
+  const payload = parseResult(listed.result)
+  assert.equal(payload.ok, true)
+  const legacy = payload.todos.find(todo => todo.id === 'todo-1')
+  assert.ok(legacy !== undefined)
+  assert.equal(legacy.cwd, join(realpathSync.native(join(root, 'todos')), 'work'))
+  assert.ok(legacy.workspaceId !== '')
+  const record = workspaceRecords.get(legacy.workspaceId)
+  assert.equal(record.path, legacy.cwd)
+  assert.equal(record.title, 'todos')
+  const stored = JSON.parse(readFileSync(join(root, 'todos', 'todo-1.json'), 'utf8'))
+  assert.equal(stored.cwd, legacy.cwd)
+  assert.equal(stored.workspaceId, legacy.workspaceId)
+  // 旧会话不在本进程里，旧目录顺手收掉。
+  assert.equal(existsSync(join(root, 'todos', 'todo-1')), false)
+})
+
+await test('grants the todo scope as writable roots for its session', async () => {
+  const dir = join(root, 'scope-dir')
+  const file = join(root, 'scope-file.txt')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(file, 'scope')
+  const work = join(root, 'todos', 'work')
+  writeFileSync(join(root, 'todos', 'todo-scope.json'), JSON.stringify({
+    id: 'todo-scope',
+    title: '带范围的待办',
+    status: 'open',
+    sessionId: 'session-scope',
+    cwd: work,
+    workspaceId: '',
+    scope: [dir, file],
+  }))
+  grantedRoots.length = 0
+  const prompt = sections.get('project:status').text({ agent: { session: { id: 'session-scope', header: { cwd: work } } } })
+  assert.match(prompt, /工作范围：/)
+  assert.match(prompt, /scope-dir/)
+  // 文件条目按父目录授权，目录条目按自己授权。
+  const expected = [realpathSync.native(dir), dirname(realpathSync.native(file))].sort()
+  const actual = grantedRoots.map(entry => entry.directory).sort()
+  assert.deepEqual(actual, expected)
+  assert.ok(grantedRoots.every(entry => entry.sessionId === 'session-scope'))
+  rmSync(join(root, 'todos', 'todo-scope.json'), { force: true })
 })
 
 await test('previews the rendered prompt', async () => {

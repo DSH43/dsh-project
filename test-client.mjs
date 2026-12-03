@@ -30,9 +30,38 @@ const checks = [
   ['reloads without a confirm when nothing was typed', /function reload\(\) \{\s*if \(touched\)/],
   ['hides the unsaved badge until something was typed', /touched \? h\('span', \{ className: 'dwc-dirty' \}/],
   ['adds a todo toggle beside the sidebar footer', /sidebar\.footer\.action/],
+  ['registers the view menu in the workspace header', /slots\.inject\('sidebar\.workspaces\.header\.action'/],
+  ['replaces the section label with a view dropdown', /slots\.inject\('sidebar\.workspaces\.header\.label'/],
+  ['lets the label itself open the view menu', /function ViewLabel/],
+  ['drops the duplicate header control when the label is shown', /if \(wide\) return null/],
+  ['gives the header menu entry a list-slot id', /id: 'project-view-switch'/],
+  ['shadows the workspace browser at a lower priority', /priority: -1/],
+  ['shows the session name for todo sessions', /todoTriggerTitle/],
+  ['skips the context fetch for todo sessions', /if \(isTodo\) \{\s*setPhase\('ready'\)/],
+  ['keeps the todo panel on the status tab', /isTodo\s*\?\s*statusView/],
+  ['opens the view menu outside the clipped header', /function todoModeMenuOpen/],
   ['replaces the sidebar browser while todo mode is on', /slots\.inject\('sidebar\.workspaces'/],
   ['reads the todo list route', /\/todos\/list/],
   ['creates todos through the prepare and create routes', /\/todos\/prepare[\s\S]*\/todos\/create/],
+  ['opens the new session inside the todo workspace', /sessions\.create\(\{ workspaceId: workspaceId \}\)/],
+  ['collects a half-created todo', /function todoDiscardPrepared/],
+  ['edits a todo title and scope through its own route', /\/todos\/edit/],
+  ['reads the last activity from the session list', /row\.updatedAt/],
+  ['reads live session status from the slot hook', /props\.useSessionStatus/],
+  ['shows the running state on todo rows', /todoStatusWorking/],
+  ['shows the approval state on todo rows', /todoStatusApproval/],
+  ['spins the running marker like the shared state dot', /dwc-todo-spin-arc/],
+  ['keeps the new-todo action icon-only', /aria-label': t\('todoNewTitle'\)/],
+  ['marks the todo whose session is open in the main view', /dwc-todo-item' \+ \(isCurrent/],
+  ['keeps the card meta line on one row', /dwc-todo-item-meta\{[^}]*white-space:nowrap/],
+  ['uses a one-unit scope label', /todoScopeOne/],
+  ['reads the open session from the main-view retain count', /retainedBy\.mainView/],
+  ['shows the session last activity on each todo row', /todoLastActive/],
+  ['labels the todo trigger with the todo title', /todo\.title \|\| sessionTitle/],
+  ['deletes a todo through its own route', /\/todos\/delete/],
+  ['offers edit on every row', /todoEditDialog\(todo, t, services, refresh\)/],
+  ['prefills the edit dialog with the saved scope', /Array\.isArray\(todo\.scope\) \? todo\.scope\.join/],
+  ['marks the delete action apart', /dwc-todo-act is-danger/],
   ['tidy carries the todo id into commit', /payload\.todoId = todoId/],
 ]
 
@@ -108,11 +137,20 @@ const fakeCtx = {
 }
 
 module.apply(fakeCtx)
-assert.deepEqual(injections, ['conversation.session.header.utilities', 'shell.overlay', 'sidebar.footer.action'])
-assert.equal(registrations.length, 3)
+assert.deepEqual(injections, [
+  'conversation.session.header.utilities',
+  'shell.overlay',
+  'sidebar.footer.action',
+  'sidebar.workspaces.header.label',
+  'sidebar.workspaces.header.action',
+])
+assert.equal(registrations.length, 5)
 assert.equal(registrations[0].options.id, 'project')
 assert.equal(registrations[1].options.id, 'project')
 assert.equal(registrations[2].options.id, 'project-todos')
+assert.equal(registrations[3].options.name, 'sidebar.workspaces.header.label')
+assert.equal(registrations[4].options.name, 'sidebar.workspaces.header.action')
+assert.equal(registrations[4].options.id, 'project-view-switch')
 assert.equal(typeof registrations[0].component, 'function')
 assert.equal(styleNodes.length, 1)
 console.log('ok   installs its stylesheet once at plugin load')

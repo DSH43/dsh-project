@@ -87,7 +87,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target } = {}) {
     maxSourceChars: 8000,
     maxTokens: 512,
   })
-  assert.equal(routes.length, 8, 'plan/commit/read 加 todo 五条路由')
+  assert.equal(routes.length, 10, 'plan/commit/read 加 todo 七条路由')
   assert.equal(sections.length, 1, '一个系统提示词节')
   async function call(path, body, headers) {
     const route = routes.find(entry => entry.path === path)
