@@ -40,6 +40,9 @@ const checks = [
   ['skips the context fetch for todo sessions', /if \(isTodo\) \{\s*setPhase\('ready'\)/],
   ['keeps the todo panel on the status tab', /isTodo\s*\?\s*statusView/],
   ['opens the view menu outside the clipped header', /function todoModeMenuOpen/],
+  ['collapses the row actions into an overflow trigger', /className: 'dwc-todo-more'/],
+  ['opens the row menu outside the clipped sidebar', /function todoItemMenuOpen/],
+  ['closes the row menu on scroll', /addEventListener\('scroll', close, true\)/],
   ['replaces the sidebar browser while todo mode is on', /slots\.inject\('sidebar\.workspaces'/],
   ['reads the todo list route', /\/todos\/list/],
   ['creates todos through the prepare and create routes', /\/todos\/prepare[\s\S]*\/todos\/create/],
@@ -63,7 +66,7 @@ const checks = [
   ['deletes a todo through its own route', /\/todos\/delete/],
   ['offers edit on every row', /todoEditDialog\(todo, t, services, refresh\)/],
   ['prefills the edit dialog with the saved scope', /Array\.isArray\(todo\.scope\) \? todo\.scope\.join/],
-  ['marks the delete action apart', /dwc-todo-act is-danger/],
+  ['marks the delete item in the row menu apart', /dwc-mode-item' \+ \(entry\.danger \? ' is-danger' : ''\)/],
   ['tidy carries the todo id into commit', /payload\.todoId = todoId/],
 ]
 

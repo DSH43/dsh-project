@@ -127,6 +127,7 @@ window.__ModuleLoader__.load({
         todoTriggerTitle: '查看「{name}」的状态',
         todoNew: '新建',
         todoNewTitle: '新建待办',
+        todoMore: '更多操作',
         todoTitleLabel: '标题',
         todoTitlePlaceholder: '这件待办要做成什么',
         todoScopeLabel: '工作范围',
@@ -278,6 +279,7 @@ window.__ModuleLoader__.load({
         todoTriggerTitle: 'Open status for {name}',
         todoNew: 'New',
         todoNewTitle: 'New todo',
+        todoMore: 'More actions',
         todoTitleLabel: 'Title',
         todoTitlePlaceholder: 'What this todo should achieve',
         todoScopeLabel: 'Scope',
@@ -340,6 +342,7 @@ window.__ModuleLoader__.load({
     // 运行中的圈是 dsh StateDot 的 ongoing 造型：一圈淡轨道 + 呼吸的弧，整组匀速转。
     var ICON_SPIN = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><g class="dwc-todo-spin-motion"><circle class="dwc-todo-spin-track" cx="12" cy="12" r="9.5"></circle><circle class="dwc-todo-spin-arc" cx="12" cy="12" r="9.5"></circle></g></svg>'
     var ICON_CHEVRON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>'
+    var ICON_MORE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg>'
 
     var CSS = [
       '/* ===== dsh-project ===== */',
@@ -448,10 +451,13 @@ window.__ModuleLoader__.load({
       '@keyframes dwc-todo-spin{to{transform:rotate(360deg)}}',
       '@keyframes dwc-todo-spin-dash{0%{stroke-dasharray:12 150;stroke-dashoffset:0}50%{stroke-dasharray:24 150;stroke-dashoffset:-6}100%{stroke-dasharray:12 150;stroke-dashoffset:0}}',
       '@media (prefers-reduced-motion:reduce){.dwc-todo-spin-motion,.dwc-todo-spin-arc{animation:none}.dwc-todo-spin-arc{stroke-dasharray:18 150;stroke-dashoffset:-3}}',
-      '.dwc-todo-acts{display:flex;align-items:center;gap:2px;flex:none}',
+      '.dwc-todo-more{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;padding:0;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}',
+      '@media (hover:hover){.dwc-todo-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
+      '.dwc-todo-more.is-open{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
       '.dwc-todo-act{display:inline-flex;align-items:center;justify-content:center;height:24px;padding:0 6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
       '@media (hover:hover){.dwc-todo-act:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
-      '@media (hover:hover){.dwc-todo-act.is-danger:hover:not(:disabled){color:var(--dsw-alias-state-error-primary)}}',
+      '.dwc-mode-item.is-danger{color:var(--dsw-alias-state-error-primary)}',
+      '@media (hover:hover){.dwc-mode-item.is-danger:hover{color:var(--dsw-alias-state-error-primary)}}',
       '.dwc-todo-act:disabled{opacity:.45;cursor:not-allowed}',
       '.dwc-todo-done{margin-top:8px;flex:none}',
       '.dwc-todo-done-toggle{display:flex;align-items:center;gap:4px;width:100%;padding:4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;text-align:left;cursor:pointer}',
@@ -832,6 +838,94 @@ window.__ModuleLoader__.load({
       window.addEventListener('resize', close)
     }
 
+    /** 当前打开的行菜单；同一时刻只留一个。 */
+    var TODO_ITEM_MENU = null
+
+    /**
+     * 待办行的操作菜单：整理 / 编辑 / 关闭 / 删除都收进 ⋯ 里。
+     * 侧栏同样裁剪溢出，菜单挂 body；下方放不下就往上翻，点外面、
+     * 滚动或 Esc 都收起。再点同一个触发器就是关。
+     */
+    function todoItemMenuOpen(anchor, entries) {
+      var sameAnchor = TODO_ITEM_MENU !== null && TODO_ITEM_MENU.anchor === anchor
+      todoItemMenuClose()
+      if (sameAnchor || entries.length === 0) return
+      var rect = anchor.getBoundingClientRect()
+      var width = 132
+      var height = entries.length * 29 + 8
+      var left = Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
+      var top = rect.bottom + 4
+      if (top + height > window.innerHeight - 8) top = Math.max(8, rect.top - height - 4)
+      var menu = document.createElement('div')
+      menu.className = 'dwc-mode-menu'
+      menu.setAttribute('role', 'menu')
+      menu.style.minWidth = width + 'px'
+      menu.style.left = left + 'px'
+      menu.style.top = top + 'px'
+      var handle = { anchor: anchor }
+      TODO_ITEM_MENU = handle
+      anchor.classList.add('is-open')
+      function close() {
+        if (menu.parentNode) menu.parentNode.removeChild(menu)
+        window.removeEventListener('keydown', onKey, true)
+        window.removeEventListener('pointerdown', onOutside, true)
+        window.removeEventListener('resize', close)
+        window.removeEventListener('scroll', close, true)
+        anchor.classList.remove('is-open')
+        if (TODO_ITEM_MENU === handle) TODO_ITEM_MENU = null
+      }
+      handle.close = close
+      function onKey(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          close()
+        }
+      }
+      function onOutside(event) {
+        // 点触发器本身交给它的 click 处理，避免先关再开的闪烁。
+        if (anchor.contains(event.target)) return
+        if (!menu.contains(event.target)) close()
+      }
+      entries.forEach(function (entry) {
+        var item = document.createElement('button')
+        item.type = 'button'
+        item.className = 'dwc-mode-item' + (entry.danger ? ' is-danger' : '')
+        item.setAttribute('role', 'menuitem')
+        var label = document.createElement('span')
+        label.textContent = entry.label
+        item.appendChild(label)
+        item.addEventListener('click', function () {
+          close()
+          entry.run()
+        })
+        menu.appendChild(item)
+      })
+      document.body.appendChild(menu)
+      window.addEventListener('keydown', onKey, true)
+      window.addEventListener('pointerdown', onOutside, true)
+      window.addEventListener('resize', close)
+      window.addEventListener('scroll', close, true)
+    }
+
+    function todoItemMenuClose() {
+      if (TODO_ITEM_MENU === null) return
+      TODO_ITEM_MENU.close()
+    }
+
+    /** 行的操作项：按状态裁掉不可用的，删除始终排最后。 */
+    function todoRowActions(todo, t, services, refresh, hasSession, done) {
+      var entries = []
+      if (!done && hasSession) {
+        entries.push({ label: t('todoTidy'), run: function () { runTodoTidy(todo, t, refresh, services) } })
+      }
+      entries.push({ label: t('todoEdit'), run: function () { todoEditDialog(todo, t, services, refresh) } })
+      if (!done) {
+        entries.push({ label: t('todoClose'), run: function () { todoCloseDialog(todo, t, services, refresh) } })
+      }
+      entries.push({ label: t('todoDelete'), danger: true, run: function () { todoDeleteDialog(todo, t, services, refresh) } })
+      return entries
+    }
+
     /** 侧栏标题本身：点「工作区 / 待办」开菜单，不再多一个 View 控件。 */
     function ViewLabel(props) {
       var t = props.t
@@ -940,27 +1034,17 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dwc-todo-item' + (isCurrent ? ' is-current' : ''), key: todo.id },
         h('div', { className: 'dwc-todo-item-top' },
           h('button', { type: 'button', className: 'dwc-todo-item-title', title: title, onClick: openSession }, title),
-          h('div', { className: 'dwc-todo-acts' },
-            !done && hasSession ? h('button', {
-              type: 'button',
-              className: 'dwc-todo-act',
-              onClick: function (event) { event.stopPropagation(); runTodoTidy(todo, t, refresh, services) },
-            }, t('todoTidy')) : null,
-            h('button', {
-              type: 'button',
-              className: 'dwc-todo-act',
-              onClick: function (event) { event.stopPropagation(); todoEditDialog(todo, t, services, refresh) },
-            }, t('todoEdit')),
-            done ? null : h('button', {
-              type: 'button',
-              className: 'dwc-todo-act',
-              onClick: function (event) { event.stopPropagation(); todoCloseDialog(todo, t, services, refresh) },
-            }, t('todoClose')),
-            h('button', {
-              type: 'button',
-              className: 'dwc-todo-act is-danger',
-              onClick: function (event) { event.stopPropagation(); todoDeleteDialog(todo, t, services, refresh) },
-            }, t('todoDelete')))),
+          h('button', {
+            type: 'button',
+            className: 'dwc-todo-more',
+            title: t('todoMore'),
+            'aria-label': t('todoMore'),
+            'aria-haspopup': 'menu',
+            onClick: function (event) {
+              event.stopPropagation()
+              todoItemMenuOpen(event.currentTarget, todoRowActions(todo, t, services, refresh, hasSession, done))
+            },
+          }, Icon(ICON_MORE))),
         stateText !== '' ? h('div', { className: 'dwc-todo-item-state' }, stateText) : null,
         !done && !hasSession ? h('div', { className: 'dwc-todo-item-state is-missing' },
           t('todoSessionMissing'),
