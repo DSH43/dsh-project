@@ -92,6 +92,9 @@ dsh 版本上兜底。状态记在 localStorage。
 一个会抛「already has a registration」；低一级才是「压住」自带浏览器，dispose 后浏览器原样
 回来。头部插槽由 ui-workspace 的浏览器条目声明，插件只注册、不重复声明。
 
+这两个槽上游还没有，靠 [`patch/`](../patch/README.md) 里的源码补丁补出来。不打补丁时插件
+照常加载，只是这两个 `inject` 等不到槽、回调不跑，标题保持原样，底部开关兜底。
+
 待办会话不读工作区上下文：Host 组提示词时先按 sessionId 反查待办，命中就跳过
 `workspace:context`（`/preview` 同样返回空），只留 `project:status`。客户端头部按钮直接用
 待办标题，面板只渲染状态。
