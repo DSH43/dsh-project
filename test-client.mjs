@@ -56,6 +56,7 @@ const checks = [
   ['spins the running marker like the shared state dot', /dwc-todo-spin-arc/],
   ['keeps the new-todo action icon-only', /aria-label': t\('todoNewTitle'\)/],
   ['marks the todo whose session is open in the main view', /dwc-todo-item' \+ \(isCurrent/],
+  ['makes the whole card open its session', /key: todo\.id,\s*\n\s*onClick: openSession/],
   ['keeps the card meta line on one row', /dwc-todo-item-meta\{[^}]*white-space:nowrap/],
   ['skips Enter while the input method is composing', /event\.isComposing === true/],
   ['hands off the committed status, not the preview draft', /tidyHandoff\(sessions, newId, committedStatus/],

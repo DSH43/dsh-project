@@ -161,6 +161,9 @@ tidy 在待办会话里走同一条流程，只是 plan 读的是 todo 记录、
 主视图打开的会话对应的卡片加 `.is-current`：`interactive-bg-active` 底色 + 2px 主题蓝内阴影。
 判定沿用侧栏的做法，在 `useSessions` 的快照里找 `retainedBy.mainView > 0` 的那条会话。
 
+整张卡片都能点开对应的会话，不只是标题：点击挂在容器上，标题按钮和「重开」各自
+`stopPropagation`，⋯ 按钮也挡冒泡。没有活会话的行不加 `is-clickable`，鼠标不是手形。
+
 ## 边界
 
 - 冷会话不能整理，先点开它。待办卡片上的「整理」会用 `sessions.using` 先把会话拉活。

@@ -430,6 +430,7 @@ window.__ModuleLoader__.load({
       '.dwc-todo-list{display:flex;flex-direction:column;gap:2px;flex:none}',
       '.dwc-todo-item{display:flex;flex-direction:column;gap:2px;padding:7px 8px;border-radius:var(--dsw-radius-sm);min-width:0}',
       '@media (hover:hover){.dwc-todo-item:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      '.dwc-todo-item.is-clickable{cursor:pointer}',
       '.dwc-todo-item.is-current{background:var(--dsw-alias-interactive-bg-active);box-shadow:inset 2px 0 0 var(--dsw-alias-state-business-primary)}',
       '.dwc-todo-item-top{display:flex;align-items:center;gap:4px;min-width:0}',
       '.dwc-todo-item-title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary);background:none;border:none;padding:0;font-family:inherit;text-align:left;cursor:pointer}',
@@ -1031,9 +1032,13 @@ window.__ModuleLoader__.load({
           console.warn('[dsh-project] todo open failed', error)
         }
       }
-      return h('div', { className: 'dwc-todo-item' + (isCurrent ? ' is-current' : ''), key: todo.id },
+      return h('div', {
+        className: 'dwc-todo-item' + (isCurrent ? ' is-current' : '') + (hasSession ? ' is-clickable' : ''),
+        key: todo.id,
+        onClick: openSession,
+      },
         h('div', { className: 'dwc-todo-item-top' },
-          h('button', { type: 'button', className: 'dwc-todo-item-title', title: title, onClick: openSession }, title),
+          h('button', { type: 'button', className: 'dwc-todo-item-title', title: title, onClick: function (event) { event.stopPropagation(); openSession() } }, title),
           h('button', {
             type: 'button',
             className: 'dwc-todo-more',
