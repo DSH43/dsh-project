@@ -53,7 +53,9 @@ const checks = [
   ['reads live session status from the slot hook', /props\.useSessionStatus/],
   ['shows the running state on todo rows', /todoStatusWorking/],
   ['shows the approval state on todo rows', /todoStatusApproval/],
-  ['spins the running marker like the shared state dot', /dwc-todo-spin-arc/],
+  ['spins the running marker like the shared state dot', /dwc-spin-arc/],
+  // border 拼的环是四段直边加斜切，14px 下看着是方的；进度圈必须走 SVG 圆环。
+  ['draws the dock progress ring with the shared svg spinner', /function spinRing[\s\S]*?dwc-spin-arc[\s\S]*?className: 'dwc-tidy-spin'/],
   ['keeps the new-todo action icon-only', /aria-label': t\('todoNewTitle'\)/],
   ['marks the todo whose session is open in the main view', /dwc-todo-item' \+ \(isCurrent/],
   ['makes the whole card open its session', /key: todo\.id,\s*\n\s*onClick: openSession/],
@@ -69,6 +71,20 @@ const checks = [
   ['prefills the edit dialog with the saved scope', /Array\.isArray\(todo\.scope\) \? todo\.scope\.join/],
   ['marks the delete item in the row menu apart', /dwc-mode-item' \+ \(entry\.danger \? ' is-danger' : ''\)/],
   ['tidy carries the todo id into commit', /payload\.todoId = todoId/],
+  ['docks the generating card above the composer', /'conversation\.input\.dock'[\s\S]*?id: 'project-tidy'/],
+  ['puts the tidy preview in that same dock entry', /id: 'project-tidy'[\s\S]*?h\(TidyDock/],
+  ['renders the preview as an inline card, not a shell', /function TidyConfirmCard[\s\S]*function TidyDock/],
+  ['reports invalid json inside the card', /tidyConfirmSet\(\{\s*error: t\('tidyInvalidJson'/],
+  ['keeps the confirm card in the session that owns it', /function TidyConfirmCard[\s\S]*?String\(state\.sessionId\) !== String\(props\.sessionId\)[\s\S]*?return null/],
+  ['keeps the generating row in the session being tidied', /function TidyProgressDock[\s\S]*?progress\.running && String\(progress\.sessionId\) === String\(props\.sessionId\)[\s\S]*?return null/],
+  ['marks the tidied session in the sidebar row', /slots\.inject\('sidebar\.session\.row\.trailing'[\s\S]*?id: 'project-tidy-badge'/],
+  ['shows the badge only on the session that owns the confirm', /function TidySessionBadge[\s\S]*?String\(state\.sessionId\) !== mine[\s\S]*?dwc-tidy-badge/],
+  ['shows the running tidy on that session row', /function TidySessionBadge[\s\S]*?progress\.running && String\(progress\.sessionId\) === mine[\s\S]*?t\('tidyRunning'\)/],
+  ['reports the running tidy on the todo item', /runningTidyNow[\s\S]*?tone: 'ongoing'[\s\S]*?t\('tidyRunning'\)/],
+  ['gives the running tidy its own spinner style', /\.dwc-tidy-badge-spin\{color:var\(--dsw-alias-state-business-primary/],
+  ['marks a todo row whose tidy waits for confirmation', /pendingTidy\(todo\.sessionId\) === true[\s\S]*?tone: 'review'/],
+  ['closes the card through the store', /function tidyConfirmClose\(\) \{\s*tidyConfirmSet\(\{/],
+  ['runs one tidy generation at a time', /TIDY_PLANNING = true/],
 ]
 
 for (const [name, pattern] of checks) {
@@ -79,11 +95,29 @@ for (const [name, pattern] of checks) {
 assert.equal((source.match(/imeComposing\(titleInput\)/g) ?? []).length, 2, 'both todo dialogs guard IME Enter')
 console.log('ok   both todo dialogs guard IME Enter')
 
+// 生成阶段挂在输入框上方的 dock 槽，不再铺全屏遮罩。
+assert.equal((source.match(/tidyBegin\(/g) ?? []).length, 3, 'both tidy entry points report progress through tidyBegin')
+assert.doesNotMatch(source, /tidyOpen\(/, 'the tidy preview must not build a masked shell')
+assert.doesNotMatch(source, /tidyPreview\(/, 'the tidy preview must not open its own shell')
+console.log('ok   both tidy entry points report progress through the composer dock')
+
+// 确认卡片和进度行共用同一个 dock 注册，切会话一起走。
+assert.equal((source.match(/slots\.inject\('conversation\.input\.dock'/g) ?? []).length, 1, 'one dock registration carries progress and preview')
+console.log('ok   one dock entry carries both the progress row and the confirm card')
+
+// 另一条会话在整理时，别的会话里不留任何一句提示。
+assert.doesNotMatch(source, /tidyLoadingOther/, 'no tidy prompt on unrelated sessions')
+console.log('ok   no tidy prompt leaks into unrelated sessions')
+
 assert.doesNotMatch(source, /sidebarRightTabs|sidebar\.right\.pane\.tab|openTab\(/, 'must not use the sidebar tab system')
 assert.doesNotMatch(source, /createPortal|aria-modal|dwc-overlay/, 'must not build a masked modal or portal')
 assert.doesNotMatch(source, /dsh-project-token/, 'must not depend on a page token')
 assert.doesNotMatch(source, /require\('@deepseek-ai\/dsh-client-ui-primitives'\)/, 'must not import client primitives')
 console.log('ok   no sidebar tabs, portal, mask, page token, or client-primitive import')
+
+// 转圈只能画一次：border 环和 SVG 环不许同时留在源码里。
+assert.doesNotMatch(source, /spin[^{}\n]*\{[^}]*border:\d+px solid/, 'the spinner must not be a border ring')
+console.log('ok   no border-based spinner')
 
 // 在无浏览器环境里跑一次 factory/apply：确认注册点和服务取值不会在加载时抛错。
 globalThis.window = {
@@ -148,18 +182,23 @@ const fakeCtx = {
 module.apply(fakeCtx)
 assert.deepEqual(injections, [
   'conversation.session.header.utilities',
+  'conversation.input.dock',
   'shell.overlay',
   'sidebar.footer.action',
   'sidebar.workspaces.header.label',
   'sidebar.workspaces.header.action',
+  'sidebar.session.row.trailing',
 ])
-assert.equal(registrations.length, 5)
+assert.equal(registrations.length, 7)
 assert.equal(registrations[0].options.id, 'project')
-assert.equal(registrations[1].options.id, 'project')
-assert.equal(registrations[2].options.id, 'project-todos')
-assert.equal(registrations[3].options.name, 'sidebar.workspaces.header.label')
-assert.equal(registrations[4].options.name, 'sidebar.workspaces.header.action')
-assert.equal(registrations[4].options.id, 'project-view-switch')
+assert.equal(registrations[1].options.id, 'project-tidy')
+assert.equal(registrations[2].options.id, 'project')
+assert.equal(registrations[3].options.id, 'project-todos')
+assert.equal(registrations[4].options.name, 'sidebar.workspaces.header.label')
+assert.equal(registrations[5].options.name, 'sidebar.workspaces.header.action')
+assert.equal(registrations[5].options.id, 'project-view-switch')
+assert.equal(registrations[6].options.name, 'sidebar.session.row.trailing')
+assert.equal(registrations[6].options.id, 'project-tidy-badge')
 assert.equal(typeof registrations[0].component, 'function')
 assert.equal(styleNodes.length, 1)
 console.log('ok   installs its stylesheet once at plugin load')

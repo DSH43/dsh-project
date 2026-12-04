@@ -59,6 +59,11 @@
 
 模型调用、状态校验、原子写入都在 Host 侧；建会话、改名、切换、删除在客户端。
 
+生成进度行和确认卡片都走 `conversation.input.dock`，只挂在被整理的那条会话上：切到别的
+会话这两个都不渲染，切回来进度还在跑、卡片还开着。别的会话靠 `sidebar.session.row.trailing`
+知道状况：生成中是蓝色转圈加「整理中」，生成完换成绿点加「整理完成」。待办视图把这两种状态
+标在卡片的状态行上，样式和侧栏一致。点进被整理的那条会话才展开卡片，取消或确认后标记一起消失。
+
 `generateStatus` 固定先调 `ctx.compaction.compactNow(agent, signal)`，让 dsh 把历史压成一条
 摘要，再拿摘要加尾部去抽状态；compact 返回 null、服务不在或失败，才退回整段截断。
 compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词时标成「更早对话的摘要」，

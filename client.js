@@ -92,6 +92,7 @@ window.__ModuleLoader__.load({
         tidyDescription: '把结论写成项目状态，换一个新会话接着干，旧会话删掉',
         tidyTitle: '整理当前会话',
         tidyLoading: '正在生成项目状态…',
+        tidyBusy: '已经在生成一次整理了，等它出结果',
         tidyLoadingElapsed: '正在生成项目状态…已等待 {s} 秒',
         tidyTimeout: '请求超时，没有收到 Host 的响应。',
         tidyCreateFailed: '创建新会话失败：{message}',
@@ -106,6 +107,10 @@ window.__ModuleLoader__.load({
         tidyDegradedFallback: '模型这次没整理出状态，先放一段对话原文摘要；请检查或直接改，再确认。',
         tidyCompactSkipped: '（compact 没跑：{reason}）',
         tidyConfirm: '整理并换会话',
+        tidyDone: '整理完成',
+        tidyDoneHint: '整理结果已经生成，打开这条会话确认。',
+        tidyRunning: '整理中',
+        tidyRunningHint: '这条会话正在整理，切进去看进度。',
         tidyInvalidJson: 'JSON 解析失败：{message}',
         tidyPlanFailed: '生成状态失败：{message}',
         tidyCommitFailed: '写入状态失败：{message}',
@@ -244,6 +249,7 @@ window.__ModuleLoader__.load({
         tidyDescription: 'Write the conclusions into project status, continue in a new session, delete the old one',
         tidyTitle: 'Tidy this session',
         tidyLoading: 'Generating project status…',
+        tidyBusy: 'A tidy is already generating — wait for its result',
         tidyLoadingElapsed: 'Generating project status… {s}s so far',
         tidyTimeout: 'The request timed out without a response from the Host.',
         tidyCreateFailed: 'Could not create the new session: {message}',
@@ -258,6 +264,10 @@ window.__ModuleLoader__.load({
         tidyDegradedFallback: 'The model did not produce a status, so a raw excerpt is shown; review or edit it before confirming.',
         tidyCompactSkipped: ' (compaction skipped: {reason})',
         tidyConfirm: 'Tidy and switch',
+        tidyDone: 'Tidy done',
+        tidyDoneHint: 'The tidy result is ready — open this session to confirm.',
+        tidyRunning: 'Tidying',
+        tidyRunningHint: 'This session is being tidied — open it to see the progress.',
         tidyInvalidJson: 'Invalid JSON: {message}',
         tidyPlanFailed: 'Could not generate status: {message}',
         tidyCommitFailed: 'Could not write status: {message}',
@@ -340,7 +350,20 @@ window.__ModuleLoader__.load({
     var ICON_TODO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3" width="11.2" height="10" rx="2.2"/><path d="M5.2 6.2l1.2 1.2 2-2M5.2 10l1.2 1.2 2-2M10.2 6.6h1.4M10.2 10.4h1.4"/></svg>'
     var ICON_ADD = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M8 2V14"></path><path d="M2 8H14"></path></svg>'
     // 运行中的圈是 dsh StateDot 的 ongoing 造型：一圈淡轨道 + 呼吸的弧，整组匀速转。
-    var ICON_SPIN = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><g class="dwc-todo-spin-motion"><circle class="dwc-todo-spin-track" cx="12" cy="12" r="9.5"></circle><circle class="dwc-todo-spin-arc" cx="12" cy="12" r="9.5"></circle></g></svg>'
+    // 用 SVG 画圆，不用 border：border 拼出来的环是四段直边加斜切口，14px 下看着是方的。
+    function spinRing(props) {
+      var size = props.size || 12
+      return h('svg', {
+        className: 'dwc-spin' + (props.className ? ' ' + props.className : ''),
+        width: size,
+        height: size,
+        viewBox: '0 0 24 24',
+        'aria-hidden': 'true',
+      },
+      h('g', { className: 'dwc-spin-motion' },
+        h('circle', { className: 'dwc-spin-track', cx: 12, cy: 12, r: 9.5 }),
+        h('circle', { className: 'dwc-spin-arc', cx: 12, cy: 12, r: 9.5 })))
+    }
     var ICON_CHEVRON = '<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>'
     var ICON_MORE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.5" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.5" cy="8" r="1.1"/></svg>'
 
@@ -445,13 +468,16 @@ window.__ModuleLoader__.load({
       '.dwc-todo-dot{display:inline-block;width:6px;height:6px;flex:none;border-radius:50%;background:var(--dsw-alias-state-idle-primary)}',
       '.dwc-todo-status.is-warning .dwc-todo-dot{background:var(--dsw-alias-state-warn-primary)}',
       '.dwc-todo-status.is-done .dwc-todo-dot{background:var(--dsw-alias-state-success-primary)}',
-      '.dwc-todo-spin-motion{transform-origin:center;animation:dwc-todo-spin 1.5s linear infinite}',
-      '.dwc-todo-spin-track,.dwc-todo-spin-arc{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}',
-      '.dwc-todo-spin-track{opacity:.25}',
-      '.dwc-todo-spin-arc{stroke-dasharray:12 150;animation:dwc-todo-spin-dash 1.5s ease-in-out infinite}',
-      '@keyframes dwc-todo-spin{to{transform:rotate(360deg)}}',
-      '@keyframes dwc-todo-spin-dash{0%{stroke-dasharray:12 150;stroke-dashoffset:0}50%{stroke-dasharray:24 150;stroke-dashoffset:-6}100%{stroke-dasharray:12 150;stroke-dashoffset:0}}',
-      '@media (prefers-reduced-motion:reduce){.dwc-todo-spin-motion,.dwc-todo-spin-arc{animation:none}.dwc-todo-spin-arc{stroke-dasharray:18 150;stroke-dashoffset:-3}}',
+      '.dwc-todo-status.is-review{color:var(--dsw-alias-label-secondary)}',
+      '.dwc-todo-status.is-review .dwc-todo-dot{background:var(--dsw-alias-state-success-primary)}',
+      '.dwc-spin{flex:none;display:block}',
+      '.dwc-spin-motion{transform-origin:center;animation:dwc-spin-rotate 1.5s linear infinite}',
+      '.dwc-spin-track,.dwc-spin-arc{fill:none;stroke:currentColor;stroke-width:var(--dwc-spin-width,2);stroke-linecap:round}',
+      '.dwc-spin-track{opacity:var(--dwc-spin-track-opacity,.25)}',
+      '.dwc-spin-arc{stroke-dasharray:12 150;animation:dwc-spin-dash 1.5s ease-in-out infinite}',
+      '@keyframes dwc-spin-rotate{to{transform:rotate(360deg)}}',
+      '@keyframes dwc-spin-dash{0%{stroke-dasharray:12 150;stroke-dashoffset:0}50%{stroke-dasharray:24 150;stroke-dashoffset:-6}100%{stroke-dasharray:12 150;stroke-dashoffset:0}}',
+      '@media (prefers-reduced-motion:reduce){.dwc-spin-motion,.dwc-spin-arc{animation:none}.dwc-spin-arc{stroke-dasharray:18 150;stroke-dashoffset:-3}}',
       '.dwc-todo-more{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;flex:none;padding:0;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}',
       '@media (hover:hover){.dwc-todo-more:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}}',
       '.dwc-todo-more.is-open{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}',
@@ -473,17 +499,48 @@ window.__ModuleLoader__.load({
       '.dwc-todo-text:focus{border-color:var(--dsw-static-deepseek-400,#679efe)}',
       '.dwc-todo-history{display:flex;flex-direction:column;gap:8px}',
       '.dst-overlay{position:fixed;inset:0;z-index:2147483500;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);padding:24px}',
+      // 生成进度条：贴在输入框上方，跟着会话走，切走就不显示。
+      '.dwc-tidy-dock{box-sizing:border-box;flex:none;display:flex;align-items:center;gap:8px;margin:0 auto 6px;',
+      'width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'padding:6px 12px;border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l2);',
+      'font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-secondary)}',
+      '.dwc-tidy-spin{--dwc-spin-width:3;--dwc-spin-track-opacity:.35;color:var(--dsw-alias-state-business-primary,#2f6bff)}',
+      '.dwc-tidy-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dwc-tidy-cancel{flex:none;font:inherit;font-size:12px;line-height:16px;padding:2px 8px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:none;color:inherit;cursor:pointer}',
+      '.dwc-tidy-cancel:hover{background:var(--dsw-alias-interactive-bg-hover)}',
+      // 生成完的确认卡片：同一个位置，内容是差异和按钮；不做遮罩，页面照常用。
+      '.dwc-tidy-confirm{box-sizing:border-box;flex:none;margin:0 auto 6px;',
+      'width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:var(--dsw-radius-lg);',
+      'background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);',
+      'font-size:12.5px;line-height:18px;box-shadow:0 6px 20px rgba(0,0,0,.18)}',
+      '.dwc-tidy-confirm-head{display:flex;align-items:center;gap:8px}',
+      '.dwc-tidy-confirm-title{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.dwc-tidy-note{color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-tidy-review{display:flex;flex-direction:column;gap:8px;max-height:min(38vh,360px);overflow:auto}',
+      '.dwc-tidy-diff{display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;border:0.5px solid var(--dsw-alias-border-l3)}',
+      '.dwc-tidy-diff-item{font-size:12px;line-height:18px;overflow-wrap:anywhere}',
+      '.dwc-tidy-add{color:var(--dsw-alias-state-success-primary,#3fbf7f)}',
+      '.dwc-tidy-del{color:var(--dsw-alias-state-error-primary,#f2555a)}',
+      '.dwc-tidy-rows{display:flex;flex-direction:column;gap:6px}',
+      '.dwc-tidy-row{display:flex;gap:10px}',
+      '.dwc-tidy-key{flex:none;width:56px;color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-tidy-val{flex:1;min-width:0;overflow-wrap:anywhere}',
+      '.dwc-tidy-list{margin:0;padding-left:16px}',
+      '.dwc-tidy-editor{width:100%;min-height:200px;max-height:min(38vh,360px);resize:vertical;box-sizing:border-box;padding:8px 10px;border-radius:8px;',
+      'border:0.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1);color:inherit;font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}',
+      '.dwc-tidy-error{color:var(--dsw-alias-state-error-primary)}',
+      '.dwc-tidy-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}',
+      // 侧栏会话行上的标记：整理结果待确认。字号跟行里的时间对齐（10px）。
+      '.dwc-tidy-badge{display:inline-flex;align-items:center;gap:4px;flex:none;max-width:96px;font-size:10px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden}',
+      '.dwc-tidy-badge-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#3fbf7f)}',
+      '.dwc-tidy-badge-spin{color:var(--dsw-alias-state-business-primary,#2f6bff)}',
       '.dst-panel{width:min(640px,100%);max-height:min(80vh,760px);display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1,#1f1f1f);color:var(--dsw-alias-label-primary,#eaeaea);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);overflow:hidden}',
       '.dst-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
       '.dst-title{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       '.dst-body{padding:14px 16px;overflow:auto;display:flex;flex-direction:column;gap:10px}',
-      '.dst-review{display:flex;flex-direction:column;gap:10px}',
-      '.dst-row{display:flex;gap:10px;font-size:13px;line-height:20px}',
-      '.dst-key{flex:none;width:64px;color:var(--dsw-alias-label-tertiary)}',
-      '.dst-val{flex:1;min-width:0;overflow-wrap:anywhere}',
-      '.dst-list{margin:0;padding-left:18px}',
-      '.dst-list li{margin:2px 0}',
-      '.dst-edit{width:100%;min-height:320px;resize:vertical;box-sizing:border-box;padding:10px;border-radius:8px;border:0.5px solid var(--dsw-alias-border-l3);background:var(--dsw-alias-bg-layer-1,#151515);color:inherit;font:12px/18px ui-monospace,SFMono-Regular,Menlo,monospace}',
       '.dst-foot{display:flex;align-items:center;gap:8px;padding:12px 16px;border-top:0.5px solid var(--dsw-alias-border-l2)}',
       '.dst-spacer{flex:1}',
       '.dst-btn{font:inherit;font-size:13px;line-height:20px;padding:6px 12px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:none;color:inherit;cursor:pointer}',
@@ -492,14 +549,7 @@ window.__ModuleLoader__.load({
       '.dst-btn[data-primary="true"]:hover{background:var(--dsw-alias-button-primary-hover,#2456d8);border-color:var(--dsw-alias-button-primary-hover,#2456d8)}',
       '.dst-btn:disabled{opacity:.5;cursor:default}',
       '.dst-note{font-size:12px;color:var(--dsw-alias-label-tertiary,#8b8b8b)}',
-      '.dst-loading{display:flex;align-items:center;gap:10px;padding:4px 0}',
-      '.dst-spin{flex:none;width:16px;height:16px;display:block;animation:dst-spin .8s linear infinite;color:var(--dsw-alias-state-business-primary,#2f6bff)}',
-      '@keyframes dst-spin{to{transform:rotate(360deg)}}',
-      '@media (prefers-reduced-motion:reduce){.dst-spin{animation:none}}',
-      '.dst-diff{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#151515);border:0.5px solid var(--dsw-alias-border-l3,#3a3a3a)}',
-      '.dst-diff-item{font-size:12px;line-height:18px;overflow-wrap:anywhere}',
-      '.dst-add{color:var(--dsw-alias-state-success-primary,#3fbf7f)}',
-      '.dst-del{color:var(--dsw-alias-state-error-primary,#f2555a)}',
+      
       '.dst-toast{position:fixed;left:16px;top:16px;z-index:2147483601;padding:8px 12px;border-radius:8px;background:var(--dsw-alias-bg-layer-1,#1f1f1f);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);max-width:420px;font-size:12px;line-height:18px;box-shadow:0 8px 24px rgba(0,0,0,.35)}',
     ].join('\n')
 
@@ -687,6 +737,246 @@ window.__ModuleLoader__.load({
         return panelSubscribe(function () { setState(PANEL_STATE) })
       }, [])
       return state[0]
+    }
+
+    /**
+     * 整理进度：生成那一两分钟里，输入框上方显示一行状态。
+     * 进度带着 sessionId，切到别的会话就不渲染，回来看得见还在跑。
+     */
+    var TIDY_PROGRESS = { running: false, sessionId: '', startedAt: 0 }
+    var TIDY_PROGRESS_LISTENERS = new Set()
+    /** 当前这一次生成的控制柄，dock 上的取消按钮要能找到它。 */
+    var TIDY_ACTIVE = null
+
+    function tidyProgressSet(patch) {
+      TIDY_PROGRESS = Object.assign({}, TIDY_PROGRESS, patch)
+      TIDY_PROGRESS_LISTENERS.forEach(function (listener) { listener() })
+    }
+
+    function tidyProgressSubscribe(listener) {
+      TIDY_PROGRESS_LISTENERS.add(listener)
+      return function () { TIDY_PROGRESS_LISTENERS.delete(listener) }
+    }
+
+    function useTidyProgress() {
+      var state = useState(TIDY_PROGRESS)
+      var setState = state[1]
+      useEffect(function () {
+        return tidyProgressSubscribe(function () { setState(TIDY_PROGRESS) })
+      }, [])
+      return state[0]
+    }
+
+    /** 开始一次生成；返回的控制柄顶替原来那个弹框。 */
+    function tidyBegin(sessionId) {
+      var cancelled = false
+      var handle = {
+        isCancelled: function () { return cancelled },
+        finish: function () {
+          if (TIDY_ACTIVE === handle) TIDY_ACTIVE = null
+          tidyProgressSet({ running: false, sessionId: '' })
+        },
+        cancel: function () {
+          cancelled = true
+          handle.finish()
+        },
+      }
+      TIDY_ACTIVE = handle
+      tidyProgressSet({ running: true, sessionId: sessionId, startedAt: Date.now() })
+      return handle
+    }
+
+    function tidyCancel() {
+      if (TIDY_ACTIVE !== null) TIDY_ACTIVE.cancel()
+    }
+
+    /**
+     * 生成完的确认卡片。挂在输入框上方同一个 dock 里，不做遮罩、不抢焦点：
+     * 会话还能滚、还能打字，切到别的会话就收起来，切回来还在。
+     */
+    var TIDY_CONFIRM = {
+      open: false,
+      sessionId: '',
+      status: null,
+      previous: null,
+      degraded: '',
+      compacted: '',
+      draft: '',
+      editing: false,
+      busy: false,
+      error: '',
+      onConfirm: null,
+    }
+    var TIDY_CONFIRM_LISTENERS = new Set()
+
+    function tidyConfirmSet(patch) {
+      TIDY_CONFIRM = Object.assign({}, TIDY_CONFIRM, patch)
+      TIDY_CONFIRM_LISTENERS.forEach(function (listener) { listener() })
+    }
+
+    function tidyConfirmSubscribe(listener) {
+      TIDY_CONFIRM_LISTENERS.add(listener)
+      return function () { TIDY_CONFIRM_LISTENERS.delete(listener) }
+    }
+
+    function useTidyConfirm() {
+      var state = useState(TIDY_CONFIRM)
+      var setState = state[1]
+      useEffect(function () {
+        return tidyConfirmSubscribe(function () { setState(TIDY_CONFIRM) })
+      }, [])
+      return state[0]
+    }
+
+    /** 收起卡片：取消、提交结束、出错回滚都走这里。 */
+    function tidyConfirmClose() {
+      tidyConfirmSet({
+        open: false,
+        sessionId: '',
+        status: null,
+        previous: null,
+        degraded: '',
+        compacted: '',
+        draft: '',
+        editing: false,
+        busy: false,
+        error: '',
+        onConfirm: null,
+      })
+    }
+
+    /**
+     * 输入框上方的生成进度条。只挂在被整理的那条会话上：
+     * 切到别的会话什么都不显示，切回来还在跑。
+     */
+    function TidyProgressDock(props) {
+      var t = props.t
+      var progress = useTidyProgress()
+      var tickState = useState(0)
+      var tick = tickState[1]
+      // 只在被整理的那条会话里跑秒表：切走停掉，切回来接着算。
+      var showing = progress.running && String(progress.sessionId) === String(props.sessionId)
+      useEffect(function () {
+        if (!showing) return undefined
+        var timer = setInterval(function () {
+          tick(function (value) { return value + 1 })
+        }, 1000)
+        return function () { clearInterval(timer) }
+      }, [showing])
+      if (!showing) return null
+      var seconds = Math.max(0, Math.round((Date.now() - progress.startedAt) / 1000))
+      var label = t('tidyLoadingElapsed', { s: seconds })
+      return h('div', { className: 'dwc-tidy-dock' },
+        spinRing({ size: 14, className: 'dwc-tidy-spin' }),
+        h('span', { className: 'dwc-tidy-text' }, label),
+        h('button', {
+          type: 'button',
+          className: 'dwc-tidy-cancel',
+          onClick: function () { tidyCancel() },
+        }, t('tidyCancel')))
+    }
+
+    /**
+     * 确认卡片：差异、首个版本的完整状态、可编辑 JSON、三个按钮。
+     * 只在自己那条会话里出现——人在别的会话时屏幕不被打扰，那条会话的行上
+     * 挂一个「整理完成」标记，点进去再确认。
+     */
+    function TidyConfirmCard(props) {
+      var t = props.t
+      var state = useTidyConfirm()
+      if (!state.open) return null
+      if (String(state.sessionId) !== String(props.sessionId)) return null
+      var status = state.status || {}
+      var review = h('div', { className: 'dwc-tidy-review' },
+        tidyDiffView(state.previous, status, t),
+        state.previous ? null : tidyStatusView(status, t))
+      var notes = []
+      if (state.degraded) {
+        var degradeKey = state.degraded === 'timeout'
+          ? 'tidyDegradedTimeout'
+          : (state.degraded === 'fallback' ? 'tidyDegradedFallback' : 'tidyDegradedTruncated')
+        var degradeText = t(degradeKey)
+        if (typeof state.compacted === 'string' && state.compacted !== '') {
+          degradeText += t('tidyCompactSkipped', { reason: state.compacted })
+        }
+        notes.push(h('div', { className: 'dwc-tidy-note', key: 'degraded' }, degradeText))
+      }
+      function submit() {
+        var value
+        try {
+          value = JSON.parse(state.draft)
+        } catch (error) {
+          tidyConfirmSet({
+            error: t('tidyInvalidJson', { message: error instanceof Error ? error.message : String(error) }),
+          })
+          return
+        }
+        tidyConfirmSet({ busy: true, error: '' })
+        if (typeof state.onConfirm === 'function') state.onConfirm(value, tidyConfirmClose)
+      }
+      return h('div', { className: 'dwc-tidy-confirm' },
+        h('div', { className: 'dwc-tidy-confirm-head' },
+          h('span', { className: 'dwc-tidy-confirm-title' }, t('tidyTitle')),
+          state.busy ? spinRing({ size: 14, className: 'dwc-tidy-spin' }) : null),
+        notes,
+        state.editing
+          ? h('textarea', {
+            className: 'dwc-tidy-editor',
+            value: state.draft,
+            spellCheck: false,
+            onChange: function (event) { tidyConfirmSet({ draft: event.target.value, error: '' }) },
+          })
+          : review,
+        state.error ? h('div', { className: 'dwc-tidy-error' }, state.error) : null,
+        h('div', { className: 'dwc-tidy-actions' },
+          h('button', {
+            type: 'button',
+            className: 'dwc-btn',
+            disabled: state.busy,
+            onClick: function () { tidyConfirmSet({ editing: !state.editing, error: '' }) },
+          }, state.editing ? t('tidyView') : t('tidyEdit')),
+          h('span', { className: 'dwc-spacer' }),
+          h('button', {
+            type: 'button',
+            className: 'dwc-btn',
+            disabled: state.busy,
+            onClick: function () { tidyConfirmClose() },
+          }, t('tidyCancel')),
+          h('button', {
+            type: 'button',
+            className: 'dwc-btn is-primary',
+            disabled: state.busy,
+            onClick: submit,
+          }, t('tidyConfirm'))))
+    }
+
+    /**
+     * 侧栏会话行上的整理状态：生成中是「整理中」，生成完是「整理完成」。
+     * 卡片和进度行都只在被整理的那条会话里出现，人站在别处时靠这一行知道
+     * 哪条在跑、哪条等着确认；取消或确认后标记跟着消失。
+     */
+    function TidySessionBadge(props) {
+      var t = props.t
+      var state = useTidyConfirm()
+      var progress = useTidyProgress()
+      var mine = String(props.sessionId)
+      if (progress.running && String(progress.sessionId) === mine) {
+        return h('span', { className: 'dwc-tidy-badge', title: t('tidyRunningHint') },
+          spinRing({ size: 10, className: 'dwc-tidy-badge-spin' }),
+          h('span', null, t('tidyRunning')))
+      }
+      if (!state.open) return null
+      if (String(state.sessionId) !== mine) return null
+      return h('span', { className: 'dwc-tidy-badge', title: t('tidyDoneHint') },
+        h('span', { className: 'dwc-tidy-badge-dot', 'aria-hidden': 'true' }),
+        h('span', null, t('tidyDone')))
+    }
+
+    /** dock 里的两件东西：正在生成的一行进度，生成完的确认卡片。 */
+    function TidyDock(props) {
+      return h(React.Fragment, null,
+        h(TidyProgressDock, props),
+        h(TidyConfirmCard, props))
     }
 
     var TODO_STATE = { mode: false, todos: [], loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
@@ -997,16 +1287,24 @@ window.__ModuleLoader__.load({
       count > 0 ? h('span', { className: 'dwc-todo-count' }, String(count)) : null)
     }
 
-    function todoRow(todo, t, listed, services, refresh, done, lastActive, statusOf, currentId) {
+    function todoRow(todo, t, listed, services, refresh, done, lastActive, statusOf, currentId, pendingTidy, runningTidy) {
       var hasSession = typeof listed === 'function' && listed(todo.sessionId)
       var isCurrent = typeof currentId === 'string' && currentId !== '' && todo.sessionId === currentId
       var title = todo.title || '未命名待办'
       var stateText = done ? '' : (todo.state || todo.goal || '')
+      // 正在整理这条会话：别的会话看不到那行进度，靠这里知道它在跑。
+      var runningTidyNow = !done && typeof runningTidy === 'function' && runningTidy(todo.sessionId) === true
+      // 整理结果待确认时优先报这个：那是唯一等人动手的事。
+      var pending = !done && hasSession && typeof pendingTidy === 'function' && pendingTidy(todo.sessionId) === true
       // 状态优先级跟 dsh 侧栏会话行一致：待处理 > 运行中 > 刚结束 > 空闲。
       // 拿不到状态钩子（老版本 dsh）就不画，别把所有待办都标成空闲。
       var badge = null
       var live = typeof statusOf === 'function' ? statusOf(todo.sessionId) : undefined
-      if (!done && hasSession && live !== undefined) {
+      if (runningTidyNow) {
+        badge = { tone: 'ongoing', label: t('tidyRunning'), hint: t('tidyRunningHint'), spinClass: 'dwc-tidy-badge-spin' }
+      } else if (pending) {
+        badge = { tone: 'review', label: t('tidyDone'), hint: t('tidyDoneHint') }
+      } else if (!done && hasSession && live !== undefined) {
         var kind = live.kind
         if (kind === 'approval') badge = { tone: 'warning', label: t('todoStatusApproval') }
         else if (kind === 'plan-review') badge = { tone: 'warning', label: t('todoStatusReview') }
@@ -1061,10 +1359,10 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dwc-todo-item-meta' },
           badge !== null ? h('span', {
             className: 'dwc-todo-status is-' + badge.tone,
-            title: badge.label,
+            title: badge.hint || badge.label,
           },
           badge.tone === 'ongoing'
-            ? h('span', { className: 'dwc-todo-status-icon', 'aria-hidden': 'true', dangerouslySetInnerHTML: { __html: ICON_SPIN } })
+            ? h('span', { className: 'dwc-todo-status-icon', 'aria-hidden': 'true' }, spinRing({ size: 12, className: badge.spinClass }))
             : h('span', { className: 'dwc-todo-dot', 'aria-hidden': 'true' }),
           h('span', null, badge.label)) : null,
           meta.map(function (text, index) { return h('span', { key: index }, text) })))
@@ -1178,6 +1476,16 @@ window.__ModuleLoader__.load({
         else open.push(state.todos[i])
       }
       var refresh = function () { void todoLoad() }
+      // 整理结果待确认：卡片只在它那条会话的输入框上方，列表里先标出来。
+      var tidyConfirm = useTidyConfirm()
+      var pendingTidy = function (id) {
+        return tidyConfirm.open && String(tidyConfirm.sessionId) === String(id)
+      }
+      // 正在生成的那条也要在卡片上看得出来：进那条会话才能看到进度行。
+      var tidyProgress = useTidyProgress()
+      var runningTidy = function (id) {
+        return tidyProgress.running && String(tidyProgress.sessionId) === String(id)
+      }
       return h('div', { className: 'dwc-todo-browser' },
         h('div', { className: 'dwc-todo-head' },
           // 待办模式的标题同样是下拉：点「待办 ⌄」切回工作区。
@@ -1198,12 +1506,12 @@ window.__ModuleLoader__.load({
           h('div', null, t('todoEmpty')),
           h('div', null, t('todoEmptyHint'))) : null,
         h('div', { className: 'dwc-todo-list' }, open.map(function (todo) {
-          return todoRow(todo, t, listed, services, refresh, false, lastActive, statusOf, currentId)
+          return todoRow(todo, t, listed, services, refresh, false, lastActive, statusOf, currentId, pendingTidy, runningTidy)
         })),
         done.length > 0 ? h('div', { className: 'dwc-todo-done' },
           h('button', { type: 'button', className: 'dwc-todo-done-toggle', onClick: function () { todoSet({ doneOpen: !TODO_STATE.doneOpen }) } }, t('todoDoneCount', { n: done.length })),
           TODO_STATE.doneOpen ? h('div', { className: 'dwc-todo-list' }, done.map(function (todo) {
-            return todoRow(todo, t, listed, services, refresh, true, lastActive, statusOf, currentId)
+            return todoRow(todo, t, listed, services, refresh, true, lastActive, statusOf, currentId, pendingTidy, runningTidy)
           })) : null) : null)
     }
 
@@ -1848,71 +2156,6 @@ window.__ModuleLoader__.load({
       }, 4200)
     }
 
-    function tidyOpen(t) {
-      var overlay = tidyEl('div', 'dst-overlay')
-      var panel = tidyEl('div', 'dst-panel')
-      var head = tidyEl('div', 'dst-head')
-      head.appendChild(tidyEl('div', 'dst-title', t('tidyTitle')))
-      var body = tidyEl('div', 'dst-body')
-      var loading = tidyEl('div', 'dst-loading')
-      var svgNs = 'http://www.w3.org/2000/svg'
-      var spinner = document.createElementNS(svgNs, 'svg')
-      spinner.setAttribute('class', 'dst-spin')
-      spinner.setAttribute('viewBox', '0 0 16 16')
-      spinner.setAttribute('aria-hidden', 'true')
-      var track = document.createElementNS(svgNs, 'circle')
-      track.setAttribute('cx', '8')
-      track.setAttribute('cy', '8')
-      track.setAttribute('r', '6')
-      track.setAttribute('fill', 'none')
-      track.setAttribute('stroke', 'currentColor')
-      track.setAttribute('stroke-opacity', '0.2')
-      track.setAttribute('stroke-width', '2')
-      var arc = document.createElementNS(svgNs, 'path')
-      arc.setAttribute('d', 'M8 2a6 6 0 0 1 6 6')
-      arc.setAttribute('fill', 'none')
-      arc.setAttribute('stroke', 'currentColor')
-      arc.setAttribute('stroke-width', '2')
-      arc.setAttribute('stroke-linecap', 'round')
-      spinner.appendChild(track)
-      spinner.appendChild(arc)
-      loading.appendChild(spinner)
-      var note = tidyEl('div', 'dst-note', t('tidyLoading'))
-      loading.appendChild(note)
-      body.appendChild(loading)
-      var startedAt = Date.now()
-      var ticker = setInterval(function () {
-        note.textContent = t('tidyLoadingElapsed', { s: Math.round((Date.now() - startedAt) / 1000) })
-      }, 1000)
-      var foot = tidyEl('div', 'dst-foot')
-      panel.appendChild(head)
-      panel.appendChild(body)
-      panel.appendChild(foot)
-      overlay.appendChild(panel)
-      document.body.appendChild(overlay)
-      var closed = false
-      function close() {
-        closed = true
-        clearInterval(ticker)
-        window.removeEventListener('keydown', onKey, true)
-        if (overlay.parentNode) overlay.parentNode.removeChild(overlay)
-      }
-      function onKey(event) {
-        if (event.key === 'Escape') {
-          event.preventDefault()
-          close()
-        }
-      }
-      window.addEventListener('keydown', onKey, true)
-      // 取消只走按钮和 Esc：点空白不关闭，避免误触把一次整理丢掉。
-      var cancel = tidyEl('button', 'dst-btn', t('tidyCancel'))
-      cancel.type = 'button'
-      cancel.addEventListener('click', close)
-      foot.appendChild(tidyEl('div', 'dst-spacer'))
-      foot.appendChild(cancel)
-      return { body: body, foot: foot, close: close, isClosed: function () { return closed } }
-    }
-
     /** 待办弹框的公共壳：标题、正文、底栏、Esc 关闭。 */
     function todoDialogShell(t, title) {
       var overlay = tidyEl('div', 'dst-overlay')
@@ -2291,50 +2534,42 @@ window.__ModuleLoader__.load({
       })
     }
 
-    function tidyRender(status, t) {
-      var body = tidyEl('div', 'dst-body')
-      var lines = [
+    /** 第一次整理没有上一版可比：把整份状态摊开给用户看。 */
+    function tidyStatusView(status, t) {
+      var rows = []
+      ;[
         ['statusGoal', status.goal],
         ['statusState', status.state],
         ['statusNext', status.next],
-      ]
-      lines.forEach(function (entry) {
+      ].forEach(function (entry) {
         if (!entry[1]) return
-        var row = tidyEl('div', 'dst-row')
-        row.appendChild(tidyEl('div', 'dst-key', t(entry[0])))
-        row.appendChild(tidyEl('div', 'dst-val', entry[1]))
-        body.appendChild(row)
+        rows.push(h('div', { className: 'dwc-tidy-row', key: entry[0] },
+          h('div', { className: 'dwc-tidy-key' }, t(entry[0])),
+          h('div', { className: 'dwc-tidy-val' }, entry[1])))
       })
-      var lists = [
+      ;[
         ['statusDoing', status.doing],
         ['statusTodo', status.todo],
         ['statusRules', status.rules],
         ['statusScope', status.scope],
-      ]
-      lists.forEach(function (entry) {
-        if (!entry[1] || entry[1].length === 0) return
-        var row = tidyEl('div', 'dst-row')
-        row.appendChild(tidyEl('div', 'dst-key', t(entry[0])))
-        var value = tidyEl('div', 'dst-val')
-        var list = tidyEl('ul', 'dst-list')
-        entry[1].forEach(function (item) { list.appendChild(tidyEl('li', null, item)) })
-        value.appendChild(list)
-        row.appendChild(value)
-        body.appendChild(row)
+      ].forEach(function (entry) {
+        if (!Array.isArray(entry[1]) || entry[1].length === 0) return
+        rows.push(h('div', { className: 'dwc-tidy-row', key: entry[0] },
+          h('div', { className: 'dwc-tidy-key' }, t(entry[0])),
+          h('div', { className: 'dwc-tidy-val' },
+            h('ul', { className: 'dwc-tidy-list' }, entry[1].map(function (item, index) {
+              return h('li', { key: index }, item)
+            })))))
       })
-      if (status.decisions && status.decisions.length > 0) {
-        var row = tidyEl('div', 'dst-row')
-        row.appendChild(tidyEl('div', 'dst-key', t('statusDecisions')))
-        var value = tidyEl('div', 'dst-val')
-        var list = tidyEl('ul', 'dst-list')
-        status.decisions.forEach(function (item) {
-          list.appendChild(tidyEl('li', null, item.why ? item.text + '（' + item.why + '）' : item.text))
-        })
-        value.appendChild(list)
-        row.appendChild(value)
-        body.appendChild(row)
+      if (Array.isArray(status.decisions) && status.decisions.length > 0) {
+        rows.push(h('div', { className: 'dwc-tidy-row', key: 'decisions' },
+          h('div', { className: 'dwc-tidy-key' }, t('statusDecisions')),
+          h('div', { className: 'dwc-tidy-val' },
+            h('ul', { className: 'dwc-tidy-list' }, status.decisions.map(function (item, index) {
+              return h('li', { key: index }, item.why ? item.text + '（' + item.why + '）' : item.text)
+            })))))
       }
-      return body
+      return h('div', { className: 'dwc-tidy-rows' }, rows)
     }
 
     /** 从工作区快照里找出这个会话挂在哪。 */
@@ -2353,98 +2588,65 @@ window.__ModuleLoader__.load({
     }
 
     /** 和上一版比：字段变了、列表加了删了、决策换了。 */
-    function tidyDiff(previous, next, t) {
-      var box = tidyEl('div', 'dst-diff')
-      box.appendChild(tidyEl('div', 'dst-note', t('diffTitle')))
+    function tidyDiffView(previous, next, t) {
+      var items = [h('div', { className: 'dwc-tidy-note', key: 'title' }, t('diffTitle'))]
       if (!previous) {
-        box.appendChild(tidyEl('div', 'dst-note', t('diffFirst')))
-        return box
+        items.push(h('div', { className: 'dwc-tidy-note', key: 'first' }, t('diffFirst')))
+        return h('div', { className: 'dwc-tidy-diff' }, items)
       }
-      var items = []
       ;[['statusGoal', 'goal'], ['statusState', 'state'], ['statusNext', 'next']].forEach(function (pair) {
         var before = typeof previous[pair[1]] === 'string' ? previous[pair[1]] : ''
         var after = typeof next[pair[1]] === 'string' ? next[pair[1]] : ''
         if (before === after) return
-        items.push(tidyEl('div', 'dst-diff-item', t(pair[0]) + '：' + (before || '（空）') + ' → ' + (after || '（空）')))
+        items.push(h('div', { className: 'dwc-tidy-diff-item', key: 'text-' + pair[1] },
+          t(pair[0]) + '：' + (before || '（空）') + ' → ' + (after || '（空）')))
       })
       ;[['statusDoing', 'doing'], ['statusTodo', 'todo'], ['statusRules', 'rules'], ['statusScope', 'scope']].forEach(function (pair) {
         var before = Array.isArray(previous[pair[1]]) ? previous[pair[1]] : []
         var after = Array.isArray(next[pair[1]]) ? next[pair[1]] : []
         after.forEach(function (entry) {
-          if (before.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-add', '+ ' + entry))
+          if (before.indexOf(entry) >= 0) return
+          items.push(h('div', { className: 'dwc-tidy-diff-item dwc-tidy-add', key: 'add-' + pair[1] + '-' + entry }, '+ ' + entry))
         })
         before.forEach(function (entry) {
-          if (after.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-del', '- ' + entry))
+          if (after.indexOf(entry) >= 0) return
+          items.push(h('div', { className: 'dwc-tidy-diff-item dwc-tidy-del', key: 'del-' + pair[1] + '-' + entry }, '- ' + entry))
         })
       })
       var beforeDecisions = (previous.decisions || []).map(function (entry) { return entry.text })
       var afterDecisions = (next.decisions || []).map(function (entry) { return entry.text })
       afterDecisions.forEach(function (entry) {
-        if (beforeDecisions.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-add', '+ ' + entry))
+        if (beforeDecisions.indexOf(entry) >= 0) return
+        items.push(h('div', { className: 'dwc-tidy-diff-item dwc-tidy-add', key: 'add-decision-' + entry }, '+ ' + entry))
       })
       beforeDecisions.forEach(function (entry) {
-        if (afterDecisions.indexOf(entry) < 0) items.push(tidyEl('div', 'dst-diff-item dst-del', '- ' + entry))
+        if (afterDecisions.indexOf(entry) >= 0) return
+        items.push(h('div', { className: 'dwc-tidy-diff-item dwc-tidy-del', key: 'del-decision-' + entry }, '- ' + entry))
       })
-      if (items.length === 0) box.appendChild(tidyEl('div', 'dst-note', t('diffNone')))
-      items.forEach(function (node) { box.appendChild(node) })
-      return box
+      if (items.length === 1) items.push(h('div', { className: 'dwc-tidy-note', key: 'none' }, t('diffNone')))
+      return h('div', { className: 'dwc-tidy-diff' }, items)
     }
 
-    function tidyPreview(status, previous, t, onConfirm, degraded, compacted) {
-      var ui = tidyOpen(t)
-      ui.body.textContent = ''
-      ui.foot.textContent = ''
-      // 有上一版就只看差异：完整状态本来就在面板里，弹框里再抄一遍只是噪音。
-      // 模型没给出可用状态时沿用了上一版：先说清楚，别让人以为是新结果。
-      if (degraded) {
-        var degradeKey = degraded === 'timeout'
-          ? 'tidyDegradedTimeout'
-          : (degraded === 'fallback' ? 'tidyDegradedFallback' : 'tidyDegradedTruncated')
-        var degradeText = t(degradeKey)
-        if (typeof compacted === 'string' && compacted !== '') {
-          degradeText += t('tidyCompactSkipped', { reason: compacted })
-        }
-        ui.body.appendChild(tidyEl('div', 'dst-note', degradeText))
-      }
-      var review = tidyEl('div', 'dst-review')
-      review.appendChild(tidyDiff(previous, status, t))
-      if (!previous) review.appendChild(tidyRender(status, t))
-      ui.body.appendChild(review)
-      var editor = tidyEl('textarea', 'dst-edit')
-      editor.value = JSON.stringify(status, null, 2)
-      editor.style.display = 'none'
-      ui.body.appendChild(editor)
-
-      var edit = tidyEl('button', 'dst-btn', t('tidyEdit'))
-      edit.type = 'button'
-      var cancel = tidyEl('button', 'dst-btn', t('tidyCancel'))
-      cancel.type = 'button'
-      var confirm = tidyEl('button', 'dst-btn', t('tidyConfirm'))
-      confirm.type = 'button'
-      confirm.dataset.primary = 'true'
-      ui.foot.appendChild(edit)
-      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
-      ui.foot.appendChild(cancel)
-      ui.foot.appendChild(confirm)
-
-      var editing = false
-      edit.addEventListener('click', function () {
-        editing = !editing
-        editor.style.display = editing ? '' : 'none'
-        review.style.display = editing ? 'none' : ''
-        edit.textContent = editing ? t('tidyView') : t('tidyEdit')
-      })
-      cancel.addEventListener('click', ui.close)
-      confirm.addEventListener('click', function () {
-        var value
-        try {
-          value = JSON.parse(editor.value)
-        } catch (error) {
-          window.alert(t('tidyInvalidJson', { message: error instanceof Error ? error.message : String(error) }))
-          return
-        }
-        confirm.disabled = true
-        onConfirm(value, ui.close)
+    /**
+     * 生成好了：结果进输入框上方的确认卡片，不做遮罩、不锁页面。
+     * 用户改完点确认才建会话；取消就是把卡片收起来，什么都没动。
+     */
+    function tidyConfirmShow(sessionId, data, onConfirm) {
+      var status = data !== null && data !== undefined && typeof data.status === 'object' && data.status !== null
+        ? data.status
+        : {}
+      tidyConfirmSet({
+        open: true,
+        sessionId: sessionId,
+        status: status,
+        previous: data !== null && data !== undefined ? data.previous : null,
+        degraded: data !== null && data !== undefined && typeof data.degraded === 'string' ? data.degraded : '',
+        compacted: data !== null && data !== undefined && typeof data.compacted === 'string' ? data.compacted : '',
+        draft: JSON.stringify(status, null, 2),
+        editing: false,
+        busy: false,
+        error: '',
+        onConfirm: onConfirm,
       })
     }
 
@@ -2545,18 +2747,29 @@ window.__ModuleLoader__.load({
       })
     }
 
+    /** 生成阶段独占：没有遮罩挡着，连点两次会各建一条新会话。 */
+    var TIDY_PLANNING = false
+
     /** /tidy：生成 → 预览 → 落盘 → 换会话 → 删旧会话。 */
     function runTidy(session, workspace, t, refresh, services) {
       var sessionId = session && session.sessionId
       if (typeof sessionId !== 'string' || sessionId === '') return
-      var ui = tidyOpen(t)
+      if (TIDY_PLANNING) {
+        tidyToast(t('tidyBusy'))
+        return
+      }
+      TIDY_PLANNING = true
+      // 生成可能要几十秒，进度挂在输入框上方那条 dock 上，别把整页锁住。
+      var ui = tidyBegin(sessionId)
       tidyRequest('/plugins/dsh-project/status/plan', { sessionId: sessionId }).then(function (result) {
-        // 用户已经点空白/Esc 取消了：结果丢掉，别再弹预览。
-        if (ui.isClosed()) return
-        ui.close()
+        TIDY_PLANNING = false
+        // 用户已经取消了：结果丢掉，别再弹预览。
+        if (ui.isCancelled()) return
+        ui.finish()
         runTidyFromPlan(sessionId, result, workspace, t, refresh, services)
       }).catch(function (error) {
-        ui.close()
+        TIDY_PLANNING = false
+        ui.finish()
         console.warn('[dsh-project] tidy plan failed', error)
         window.alert(t('tidyPlanFailed', { message: tidyErrorText(error, t) }))
       })
@@ -2573,17 +2786,24 @@ window.__ModuleLoader__.load({
         window.alert(t('todoSessionMissingHint'))
         return
       }
-      var ui = tidyOpen(t)
+      if (TIDY_PLANNING) {
+        tidyToast(t('tidyBusy'))
+        return
+      }
+      TIDY_PLANNING = true
+      var ui = tidyBegin(todo.sessionId)
       Promise.resolve(sessions.using(todo.sessionId, { source: 'controllerOperation' }, function (reference) {
         return Promise.resolve(reference.ready).then(function () {
           return tidyRequest('/plugins/dsh-project/status/plan', { sessionId: todo.sessionId })
         })
       })).then(function (result) {
-        if (ui.isClosed()) return
-        ui.close()
+        TIDY_PLANNING = false
+        if (ui.isCancelled()) return
+        ui.finish()
         runTidyFromPlan(todo.sessionId, result, null, t, refresh, services)
       }).catch(function (error) {
-        ui.close()
+        TIDY_PLANNING = false
+        ui.finish()
         console.warn('[dsh-project] todo tidy plan failed', error)
         window.alert(t('tidyPlanFailed', { message: tidyErrorText(error, t) }))
       })
@@ -2595,7 +2815,7 @@ window.__ModuleLoader__.load({
         window.alert(t('tidyPlanFailed', { message: tidyMessage(result, t) }))
         return
       }
-      tidyPreview(result.data.status, result.data.previous, t, function (status, close) {
+      tidyConfirmShow(sessionId, result.data, function (status, close) {
         // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
         // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
         var live = typeof services === 'function' ? services() : {}
@@ -2729,6 +2949,20 @@ window.__ModuleLoader__.load({
           })
         }, 'dsh-project: header trigger')
 
+        // 整理生成时的进度条：输入框上方，整宽，跟着会话走。
+        ctx.effect(function () {
+          return ctx.slots.inject('conversation.input.dock', function () {
+            return ctx.slots.register({
+              name: 'conversation.input.dock',
+              id: 'project-tidy',
+              order: 10,
+              locale: NS,
+            }, function (props) {
+              return h(TidyDock, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: tidy progress dock')
+
         ctx.effect(function () {
           return ctx.slots.inject('shell.overlay', function () {
             return ctx.slots.register({
@@ -2838,6 +3072,21 @@ window.__ModuleLoader__.load({
             })
           })
         }, 'dsh-project: todo view menu')
+
+        // 侧栏会话行上的「整理完成」标记：确认卡片只在那条会话里出现，
+        // 人站在别处时靠这一行找到它，点进会话就能确认。
+        ctx.effect(function () {
+          return ctx.slots.inject('sidebar.session.row.trailing', function () {
+            return ctx.slots.register({
+              name: 'sidebar.session.row.trailing',
+              id: 'project-tidy-badge',
+              order: 10,
+              locale: NS,
+            }, function (props) {
+              return h(TidySessionBadge, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: tidy badge')
 
         // 记住上次开着还是关着；刷新页面后模式不跳回工作区。
         try {
