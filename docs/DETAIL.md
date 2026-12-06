@@ -79,6 +79,13 @@ compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词�
 代价是 dsh 的空白会话语义：新会话在发出第一条消息之前仍显示成侧栏的「新会话」草稿，
 沿用过来的标题也要等第一条消息才显出来。会话本身、状态和提示词注入在切过去时就已经就绪。
 
+hero 界面没有会话头部，`conversation.session.header.utilities` 里的状态按钮够不着。
+补法是同一个 `conversation.input.dock` 槽再注册一个条目 `project-home`：会话快照
+`blank === true` 时渲染接续卡（标题「上次整理」、`summary`、打开面板的按钮），
+发第一条消息后 `blank` 变假，卡片自己消失。卡片和面板走同一条 `/status/read`；
+tidy 刚切过去时新会话可能还没在 Host 上打开（`session/not-live`，409），客户端
+每 500ms 重试，最多 6 次，等会话活了再显示摘要。
+
 模型输出被 `maxTokens` 截断时先翻倍预算重试一次；还是截断、超时或解析失败，就降级：
 有上一版就沿用它，没有就把对话尾巴拼成草稿，plan 返回 `degraded`，预览里显示原因，
 用户可以改完再确认。整理流程不停。

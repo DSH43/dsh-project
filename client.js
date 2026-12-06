@@ -89,6 +89,8 @@ window.__ModuleLoader__.load({
         statusRules: '规则',
         statusNext: '下一步',
         statusUpdated: '整理于 {time}',
+        homeStatusTitle: '上次整理',
+        homeStatusOpen: '查看项目状态',
         tidyLabel: '整理',
         tidyDescription: '把结论写成项目状态，换一个新会话接着干，旧会话删掉',
         tidyTitle: '整理当前会话',
@@ -245,6 +247,8 @@ window.__ModuleLoader__.load({
         statusRules: 'Rules',
         statusNext: 'Next',
         statusUpdated: 'Tidied {time}',
+        homeStatusTitle: 'Last tidy',
+        homeStatusOpen: 'Open project status',
         tidyLabel: 'Tidy',
         tidyDescription: 'Write the conclusions into project status, continue in a new session, delete the old one',
         tidyTitle: 'Tidy this session',
@@ -535,6 +539,19 @@ window.__ModuleLoader__.load({
       '.dwc-tidy-badge{display:inline-flex;align-items:center;gap:4px;flex:none;max-width:96px;font-size:10px;line-height:16px;color:var(--dsw-alias-label-secondary);white-space:nowrap;overflow:hidden}',
       '.dwc-tidy-badge-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--dsw-alias-state-success-primary,#3fbf7f)}',
       '.dwc-tidy-badge-spin{color:var(--dsw-alias-state-business-primary,#2f6bff)}',
+      // 空白会话（刚整理完、还没发消息）的接续卡：头部没渲染，靠它在输入框上方露摘要。
+      '.dwc-home{box-sizing:border-box;flex:none;margin:0 auto 6px;display:flex;flex-direction:column;gap:6px;padding:10px 12px;',
+      'border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-bg-layer-1);border:0.5px solid var(--dsw-alias-border-l2);',
+      'width:calc(100% - var(--dsh-composer-side-clearance) - var(--dsh-composer-side-clearance) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'max-width:calc(var(--dsh-composer-card-max-width) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset) - var(--dsh-composer-dock-inset));',
+      'font-size:12.5px;line-height:18px;color:var(--dsw-alias-label-primary)}',
+      '.dwc-home-head{display:flex;align-items:center;gap:6px;min-width:0}',
+      '.dwc-home-title{flex:none;font-weight:600}',
+      '.dwc-home-time{flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
+      '.dwc-home-summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere;color:var(--dsw-alias-label-secondary)}',
+      '.dwc-home-actions{display:flex;align-items:center;gap:8px}',
+      '.dwc-home-open{font:inherit;font-size:12px;line-height:16px;padding:2px 8px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:none;color:inherit;cursor:pointer}',
+      '@media (hover:hover){.dwc-home-open:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
       '.dst-panel{width:min(640px,100%);max-height:min(80vh,760px);display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1,#1f1f1f);color:var(--dsw-alias-label-primary,#eaeaea);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);overflow:hidden}',
       '.dst-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
       '.dst-title{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -975,6 +992,92 @@ window.__ModuleLoader__.load({
       return h(React.Fragment, null,
         h(TidyProgressDock, props),
         h(TidyConfirmCard, props))
+    }
+
+    /**
+     * 刚整理出来的会话是一张空白草稿（hero）：头部不渲染，状态按钮和面板都够不着。
+     * 在输入框上方放一张接续卡，把上一轮摘要摆出来，再给一个打开状态面板的入口。
+     * 只在会话还是 blank 时出现；发出第一条消息后自动消失，对话保持干净。
+     */
+    function HomeStatusCard(props) {
+      var t = props.t
+      var sessionId = props.sessionId
+      var session = props.session
+      var blank = session !== undefined && session !== null && session.blank === true
+      var statusState = useState(null)
+      var status = statusState[0]
+      var setStatus = statusState[1]
+      var readSessions = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return undefined }
+      var cwd = readSessions(function (state) {
+        var row = state.byId[String(sessionId)]
+        return row === undefined ? '' : (row.cwd || '')
+      }) || ''
+
+      useEffect(function () {
+        if (!blank || typeof sessionId !== 'string' || sessionId === '') {
+          setStatus(null)
+          return
+        }
+        var alive = true
+        var attempts = 0
+        var timer = null
+        // 刚切过来的会话可能还没在 Host 上打开：409 时等一下再试，别让卡片空着。
+        function load() {
+          attempts += 1
+          fetch(basePath() + '/status/read', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-DSH-Project': '1' },
+            body: JSON.stringify({ sessionId: sessionId }),
+          }).then(function (response) {
+            return response.json().catch(function () { return {} })
+          }).then(function (payload) {
+            if (!alive) return
+            if (payload !== null && payload !== undefined && payload.ok === true) {
+              setStatus(payload.status ? payload.status : null)
+              return
+            }
+            if (attempts < 6 && payload !== null && payload !== undefined && payload.code === 'session/not-live') {
+              timer = setTimeout(load, 500)
+              return
+            }
+            setStatus(null)
+          }).catch(function () {
+            if (alive) setStatus(null)
+          })
+        }
+        load()
+        return function () {
+          alive = false
+          if (timer !== null) clearTimeout(timer)
+        }
+      }, [blank, sessionId, cwd])
+
+      if (!blank || status === null) return null
+      var summary = typeof status.summary === 'string' ? status.summary : ''
+      var goal = typeof status.goal === 'string' ? status.goal : ''
+      var state = typeof status.state === 'string' ? status.state : ''
+      if (summary === '' && goal === '' && state === '') return null
+      var updatedAt = typeof status.updatedAt === 'string' ? status.updatedAt : ''
+      function openPanel() {
+        panelSet({ open: true, sessionId: sessionId, cwd: cwd })
+      }
+      return h('div', { className: 'dwc-home' },
+        h('div', { className: 'dwc-home-head' },
+          Icon(ICON_CONTEXT),
+          h('span', { className: 'dwc-home-title' }, t('homeStatusTitle')),
+          updatedAt === '' ? null : h('span', { className: 'dwc-home-time' },
+            t('statusUpdated', { time: new Date(updatedAt).toLocaleString() }))),
+        summary === ''
+          ? (goal === '' ? null : h('div', { className: 'dwc-home-summary' }, goal))
+          : h('div', { className: 'dwc-home-summary', title: summary }, summary),
+        h('div', { className: 'dwc-home-actions' },
+          h('button', {
+            type: 'button',
+            className: 'dwc-home-open',
+            onClick: openPanel,
+          }, t('homeStatusOpen'))))
     }
 
     var TODO_STATE = { mode: false, todos: [], loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
@@ -2925,6 +3028,20 @@ window.__ModuleLoader__.load({
             })
           })
         }, 'dsh-project: tidy progress dock')
+
+        // 空白会话里的接续卡：同一个 dock，只在还没有消息时渲染。
+        ctx.effect(function () {
+          return ctx.slots.inject('conversation.input.dock', function () {
+            return ctx.slots.register({
+              name: 'conversation.input.dock',
+              id: 'project-home',
+              order: 20,
+              locale: NS,
+            }, function (props) {
+              return h(HomeStatusCard, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: home status card')
 
         ctx.effect(function () {
           return ctx.slots.inject('shell.overlay', function () {

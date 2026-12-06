@@ -77,6 +77,11 @@ const checks = [
   ['reports invalid json inside the card', /tidyConfirmSet\(\{\s*error: t\('tidyInvalidJson'/],
   ['keeps the confirm card in the session that owns it', /function TidyConfirmCard[\s\S]*?String\(state\.sessionId\) !== String\(props\.sessionId\)[\s\S]*?return null/],
   ['keeps the generating row in the session being tidied', /function TidyProgressDock[\s\S]*?progress\.running && String\(progress\.sessionId\) === String\(props\.sessionId\)[\s\S]*?return null/],
+  ['adds a status card to the blank-session dock', /'conversation\.input\.dock'[\s\S]*?id: 'project-home'/],
+  ['shows the status card only while the session is blank', /function HomeStatusCard[\s\S]*?session\.blank === true[\s\S]*?if \(!blank \|\| status === null\) return null/],
+  ['reads the card status through the existing read route', /function HomeStatusCard[\s\S]*?basePath\(\) \+ '\/status\/read'/],
+  ['retries the card read while the session is not live yet', /function HomeStatusCard[\s\S]*?payload\.code === 'session\/not-live'[\s\S]*?setTimeout\(load, 500\)/],
+  ['opens the existing panel from the card', /function HomeStatusCard[\s\S]*?panelSet\(\{ open: true, sessionId: sessionId, cwd: cwd \}\)/],
   ['marks the tidied session in the sidebar row', /slots\.inject\('sidebar\.session\.row\.trailing'[\s\S]*?id: 'project-tidy-badge'/],
   ['shows the badge only on the session that owns the confirm', /function TidySessionBadge[\s\S]*?String\(state\.sessionId\) !== mine[\s\S]*?dwc-tidy-badge/],
   ['shows the running tidy on that session row', /function TidySessionBadge[\s\S]*?progress\.running && String\(progress\.sessionId\) === mine[\s\S]*?t\('tidyRunning'\)/],
@@ -101,9 +106,9 @@ assert.doesNotMatch(source, /tidyOpen\(/, 'the tidy preview must not build a mas
 assert.doesNotMatch(source, /tidyPreview\(/, 'the tidy preview must not open its own shell')
 console.log('ok   both tidy entry points report progress through the composer dock')
 
-// 确认卡片和进度行共用同一个 dock 注册，切会话一起走。
-assert.equal((source.match(/slots\.inject\('conversation\.input\.dock'/g) ?? []).length, 1, 'one dock registration carries progress and preview')
-console.log('ok   one dock entry carries both the progress row and the confirm card')
+// 确认卡片和进度行共用同一个 dock 注册，切会话一起走；空白会话的接续卡再占一格。
+assert.equal((source.match(/slots\.inject\('conversation\.input\.dock'/g) ?? []).length, 2, 'tidy dock + blank-session status card')
+console.log('ok   one dock entry carries the progress row and confirm card, one carries the home status')
 
 // 另一条会话在整理时，别的会话里不留任何一句提示。
 assert.doesNotMatch(source, /tidyLoadingOther/, 'no tidy prompt on unrelated sessions')
@@ -187,22 +192,24 @@ module.apply(fakeCtx)
 assert.deepEqual(injections, [
   'conversation.session.header.utilities',
   'conversation.input.dock',
+  'conversation.input.dock',
   'shell.overlay',
   'sidebar.footer.action',
   'sidebar.workspaces.header.label',
   'sidebar.workspaces.header.action',
   'sidebar.session.row.trailing',
 ])
-assert.equal(registrations.length, 7)
+assert.equal(registrations.length, 8)
 assert.equal(registrations[0].options.id, 'project')
 assert.equal(registrations[1].options.id, 'project-tidy')
-assert.equal(registrations[2].options.id, 'project')
-assert.equal(registrations[3].options.id, 'project-todos')
-assert.equal(registrations[4].options.name, 'sidebar.workspaces.header.label')
-assert.equal(registrations[5].options.name, 'sidebar.workspaces.header.action')
-assert.equal(registrations[5].options.id, 'project-view-switch')
-assert.equal(registrations[6].options.name, 'sidebar.session.row.trailing')
-assert.equal(registrations[6].options.id, 'project-tidy-badge')
+assert.equal(registrations[2].options.id, 'project-home')
+assert.equal(registrations[3].options.id, 'project')
+assert.equal(registrations[4].options.id, 'project-todos')
+assert.equal(registrations[5].options.name, 'sidebar.workspaces.header.label')
+assert.equal(registrations[6].options.name, 'sidebar.workspaces.header.action')
+assert.equal(registrations[6].options.id, 'project-view-switch')
+assert.equal(registrations[7].options.name, 'sidebar.session.row.trailing')
+assert.equal(registrations[7].options.id, 'project-tidy-badge')
 assert.equal(typeof registrations[0].component, 'function')
 assert.equal(styleNodes.length, 1)
 console.log('ok   installs its stylesheet once at plugin load')
