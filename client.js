@@ -80,6 +80,7 @@ window.__ModuleLoader__.load({
         statusMissing: '状态接口不可用，确认 dsh-project 插件已经加载。',
         statusFailed: '读取状态失败：{message}',
         statusRefresh: '刷新状态',
+        statusSummary: '上一轮',
         statusGoal: '目标',
         statusState: '当前',
         statusDoing: '在做',
@@ -115,8 +116,6 @@ window.__ModuleLoader__.load({
         tidyPlanFailed: '生成状态失败：{message}',
         tidyCommitFailed: '写入状态失败：{message}',
         tidyLeftover: '新会话已经开好，但旧会话没删掉：{message}。重启 dsh 后可以在侧栏手动删。',
-        tidyHandoff: '接着上一轮继续。项目状态已经同步到这条会话。现在待命：不要开始任何工作，也不要调用工具，等我下一步指示。',
-        tidyHandoffSummary: '上一轮：{summary}',
         tidyUnknown: '未知错误',
         diffTitle: '与上次相比',
         diffFirst: '这是第一次整理，没有比较对象。',
@@ -237,6 +236,7 @@ window.__ModuleLoader__.load({
         statusMissing: 'The status route is unavailable; confirm the dsh-project plugin loaded.',
         statusFailed: 'Could not read status: {message}',
         statusRefresh: 'Refresh status',
+        statusSummary: 'Previous round',
         statusGoal: 'Goal',
         statusState: 'State',
         statusDoing: 'Doing',
@@ -272,8 +272,6 @@ window.__ModuleLoader__.load({
         tidyPlanFailed: 'Could not generate status: {message}',
         tidyCommitFailed: 'Could not write status: {message}',
         tidyLeftover: 'The new session is ready, but the old one could not be deleted: {message}. Delete it from the sidebar after restarting dsh.',
-        tidyHandoff: 'Continuing from the previous session. Project status is already synced here. Stand by: do not start any work and do not call tools until I say what is next.',
-        tidyHandoffSummary: 'Previous session: {summary}',
         tidyUnknown: 'unknown error',
         diffTitle: 'Compared with last time',
         diffFirst: 'First tidy for this session; nothing to compare.',
@@ -2024,6 +2022,7 @@ window.__ModuleLoader__.load({
             }))))
       }
       var statusRows = status === null ? [] : [
+        statusLine('statusSummary', status.summary),
         statusLine('statusGoal', status.goal),
         statusLine('statusState', status.state),
         statusLine('statusNext', status.next),
@@ -2678,36 +2677,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 新会话是白板：先给一段上一轮的摘要，再让模型待命。
-     * 摘要由状态生成时一起写，用户看完就知道之前聊到哪。发不出去也只影响这一句。
-     */
-    function tidyHandoff(sessions, sessionId, status, t) {
-      if (!sessions || typeof sessions.using !== 'function') return Promise.resolve()
-      var text = tidyHandoffText(status, t)
-      return Promise.resolve(sessions.using(sessionId, { source: 'controllerOperation' }, function (reference) {
-        return Promise.resolve(reference.ready).then(function () {
-          return reference.binding.session.prompt([{ type: 'text', text: text }], 'queue')
-        }).then(function (result) {
-          if (result !== undefined && result !== null && result.ok === false) {
-            var reason = result.error && result.error.message ? result.error.message : 'prompt rejected'
-            console.warn('[dsh-project] tidy handoff rejected', reason)
-          }
-        })
-      })).catch(function (error) {
-        console.warn('[dsh-project] tidy handoff failed', error)
-      })
-    }
-
-    /** 摘要在前、待命指令在后：最后一句决定模型做什么。 */
-    function tidyHandoffText(status, t) {
-      var summary = status !== null && typeof status === 'object' && typeof status.summary === 'string'
-        ? status.summary.trim()
-        : ''
-      if (summary === '') return t('tidyHandoff')
-      return t('tidyHandoffSummary', { summary: summary }) + '\n\n' + t('tidyHandoff')
-    }
-
-    /**
      * 继承标题。ISessions 上没有 rename，改名得拿住会话引用，
      * 走 SessionBinding 自己的 session.rename —— 和侧栏重命名是同一条路。
      */
@@ -2881,11 +2850,6 @@ window.__ModuleLoader__.load({
               return
             }
             // 状态已经写成，从这里起出错不能再删旧会话。
-            // 接续消息用落盘后的状态：服务端可能补了模型漏写的摘要。
-            var committedStatus = committed.data !== undefined && committed.data !== null
-              && committed.data.status !== undefined && committed.data.status !== null
-              ? committed.data.status
-              : status
             // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
             tidyListSession(sessions, newId).then(function () {
               try {
@@ -2905,8 +2869,7 @@ window.__ModuleLoader__.load({
                 return
               }
               setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
-              // 切过去之后补一句接续说明，别留一条纯白板。
-              tidyHandoff(sessions, newId, committedStatus, t)
+              // 不往会话里补接续消息：摘要归状态面板和系统提示词，新会话保持干净。
               // commit 已经把归属会话换掉了，列表立刻刷新，别等删除结果。
               if (typeof refresh === 'function') refresh()
             })

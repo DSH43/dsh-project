@@ -163,6 +163,8 @@ async function exists(path) {
 
   const rendered = b.sections[0].text({ agent: { session: b.session } })
   assert.match(rendered, /## 项目状态/)
+  // 接续摘要已经不写进会话，模型只能从状态节里拿到它。
+  assert.match(rendered, /上一轮：落地页改版中；下一步：写定价页/)
   assert.match(rendered, /目标：把海外营销跑起来/)
   assert.match(rendered, /决策：只做 A/)
   await b.cleanup()
@@ -263,6 +265,7 @@ async function exists(path) {
   const rendered = b.sections[0].text({ agent: { session: { id: 'session-todo-next' } } })
   assert.match(rendered, /## 待办状态/)
   assert.match(rendered, /待办：加 todo 模式/)
+  assert.match(rendered, /上一轮：写 host/)
   assert.match(rendered, /工作范围：/)
   assert.match(rendered, /范围之外的文件不要碰/)
 

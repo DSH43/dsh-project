@@ -61,7 +61,7 @@ const checks = [
   ['makes the whole card open its session', /key: todo\.id,\s*\n\s*onClick: openSession/],
   ['keeps the card meta line on one row', /dwc-todo-item-meta\{[^}]*white-space:nowrap/],
   ['skips Enter while the input method is composing', /event\.isComposing === true/],
-  ['hands off the committed status, not the preview draft', /tidyHandoff\(sessions, newId, committedStatus/],
+  ['shows the inherited summary in the status panel', /statusLine\('statusSummary', status\.summary\)/],
   ['uses a one-unit scope label', /todoScopeOne/],
   ['reads the open session from the main-view retain count', /retainedBy\.mainView/],
   ['shows the session last activity on each todo row', /todoLastActive/],
@@ -108,6 +108,10 @@ console.log('ok   one dock entry carries both the progress row and the confirm c
 // 另一条会话在整理时，别的会话里不留任何一句提示。
 assert.doesNotMatch(source, /tidyLoadingOther/, 'no tidy prompt on unrelated sessions')
 console.log('ok   no tidy prompt leaks into unrelated sessions')
+
+// 新会话不再收到假接续消息：摘要只进状态提示词和状态面板。
+assert.doesNotMatch(source, /tidyHandoff/, 'tidy must not prompt the new session with a handoff')
+console.log('ok   no handoff prompt in the new session')
 
 assert.doesNotMatch(source, /sidebarRightTabs|sidebar\.right\.pane\.tab|openTab\(/, 'must not use the sidebar tab system')
 assert.doesNotMatch(source, /createPortal|aria-modal|dwc-overlay/, 'must not build a masked modal or portal')

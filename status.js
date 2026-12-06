@@ -743,6 +743,8 @@ export function renderStatusPrompt(status) {
   if (status === undefined) return ''
   const lines = ['## 项目状态（本会话上次整理）']
   if (status.project) lines.push(`- 项目：${status.project}`)
+  // 接续摘要以前塞在会话的第一句话里，现在归状态文件：新会话不带任何对话消息。
+  if (status.summary) lines.push(`- 上一轮：${status.summary}`)
   if (status.goal) lines.push(`- 目标：${status.goal}`)
   if (status.state) lines.push(`- 当前：${status.state}`)
   if (status.doing.length > 0) lines.push(`- 在做：${status.doing.join('；')}`)
@@ -761,6 +763,7 @@ export function renderTodoPrompt(todo) {
   if (todo === undefined) return ''
   const lines = ['## 待办状态（本会话上次整理）']
   lines.push(`- 待办：${todo.title}`)
+  if (todo.summary) lines.push(`- 上一轮：${todo.summary}`)
   if (todo.goal) lines.push(`- 目标：${todo.goal}`)
   if (todo.state) lines.push(`- 当前：${todo.state}`)
   if (todo.doing.length > 0) lines.push(`- 在做：${todo.doing.join('；')}`)

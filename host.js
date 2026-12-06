@@ -491,8 +491,9 @@ function handleOpen(runtime, req, res) {
 }
 
 /**
- * GET /selftest：对活会话实际组装一次系统提示词，确认 `workspace:context` 节
- * 存在以及注入长度。用于安装后的验证，不触发模型请求。
+ * GET /selftest：对活会话实际组装一次系统提示词，确认 `workspace:context` 和
+ * `project:status` 两节都在、注入长度和文本对得上。用于安装后的验证，
+ * 不触发模型请求。
  */
 async function handleSelftest(ctx, req, res) {
   const url = parseUrl(req)
@@ -519,11 +520,16 @@ async function handleSelftest(ctx, req, res) {
   try {
     const assembly = await systemPrompt.assemble({ agent, scope: agent })
     const section = assembly.sections.find(item => item.name === SECTION_NAME)
+    // 状态节由 status.js 注册；单独报出来，接续摘要这类内容能直接核对。
+    const status = assembly.sections.find(item => item.name === 'project:status')
     sendJson(res, 200, {
       ok: true,
       present: section !== undefined,
       length: section?.text.length ?? 0,
       prompt: section?.text ?? '',
+      statusPresent: status !== undefined,
+      statusLength: status?.text.length ?? 0,
+      statusPrompt: status?.text ?? '',
     })
   } catch (error) {
     sendFailure(res, 500, 'assemble-failed', error instanceof Error ? error.message : String(error))

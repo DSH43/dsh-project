@@ -31,7 +31,6 @@ const session = { id: 'session-1', header: { cwd: workspace } }
 const sections = new Map()
 const routes = new Map()
 const taps = []
-let assembled = null
 
 const systemPrompt = {
   section(config) {
@@ -39,9 +38,9 @@ const systemPrompt = {
     return () => sections.delete(config.name)
   },
   async assemble(context) {
-    const config = sections.get('workspace:context')
-    assembled = config === undefined ? null : config.text(context)
-    return { sections: config === undefined ? [] : [{ name: config.name, text: assembled }] }
+    return {
+      sections: [...sections.values()].map(config => ({ name: config.name, text: config.text(context) })),
+    }
   },
 }
 
@@ -375,6 +374,10 @@ await test('selftest assembles the live prompt and finds the section', async () 
   assert.equal(payload.present, true)
   assert.ok(payload.length > 0)
   assert.match(payload.prompt, /测试工作区，验证注入/)
+  // 状态节同时报出来：这条会话没有状态文件，节在、文本为空。
+  assert.equal(payload.statusPresent, true)
+  assert.equal(payload.statusLength, 0)
+  assert.equal(payload.statusPrompt, '')
 })
 
 await test('selftest reports a cold session without an agent', async () => {
