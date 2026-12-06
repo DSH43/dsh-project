@@ -2887,103 +2887,116 @@ window.__ModuleLoader__.load({
         window.alert(t('tidyPlanFailed', { message: tidyMessage(result, t) }))
         return
       }
-      tidyConfirmShow(sessionId, result.data, function (status, close) {
-        // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
-        // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
-        var live = typeof services === 'function' ? services() : {}
-        var sessions = live.sessions
-        var todoId = typeof result.data.todoId === 'string' && result.data.todoId !== ''
-          ? result.data.todoId
-          : undefined
-        var todoCwd = typeof result.data.todoCwd === 'string' ? result.data.todoCwd : ''
-        var workspaceId = result.data.workspaceId !== undefined && result.data.workspaceId !== null
-          ? result.data.workspaceId
-          : tidyWorkspaceId(live.workspaces, sessionId)
-        var target
-        var hasWorkspace = typeof workspaceId === 'string' && workspaceId !== ''
-        // 工作区优先：待办也开在自己的工作区里，新会话才不会又要求选文件夹。
-        if (hasWorkspace) {
-          target = { workspaceId: workspaceId }
-        } else if (todoId !== undefined) {
-          target = todoCwd !== '' ? { cwd: todoCwd } : undefined
-        } else if (typeof result.data.cwd === 'string' && result.data.cwd !== '') {
-          target = { cwd: result.data.cwd }
-        }
-        // 待办要工作区或自己的草稿目录；普通会话必须有工作区。缺一样就不建。
-        var creatable = sessions && typeof sessions.create === 'function' && target !== undefined
-          && (todoId !== undefined ? (hasWorkspace || todoCwd !== '') : hasWorkspace)
-        if (!creatable) {
-          close()
-          console.warn('[dsh-project] tidy inheritance unavailable', {
-            hasSessions: Boolean(sessions && typeof sessions.create === 'function'),
-            todoId: todoId,
-            workspaceId: workspaceId,
-            planWorkspaceId: result.data.workspaceId,
-          })
-          window.alert(t('tidyNoWorkspace', {}))
-          return
-        }
-        // 标题和状态都继承不上就不算整理成功：建出来的新会话一律回滚。
-        var createdId
-        sessions.create(target).then(function (newId) {
-          createdId = newId
-          return tidyListSession(sessions, newId).then(function () {
-            return tidyRenameSession(sessions, newId, result.data.title)
-          })
-        }).then(function () {
-          commitAndSwitch(createdId)
-        }).catch(function (error) {
-          close()
-          console.warn('[dsh-project] tidy create failed', error)
-          if (typeof createdId === 'string' && createdId !== '') {
-            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
-          }
-          window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
-        })
+      var degraded = typeof result.data.degraded === 'string' ? result.data.degraded : ''
+      // 模型没整理出干净状态（超时/截断/兜底）：照旧摆卡片，人看一眼再落盘，
+      // 别把兜底摘要直接写死、旧会话还跟着删掉。
+      if (degraded !== '') {
+        tidyConfirmShow(sessionId, result.data, function (status, close) {
+          tidyCommit(sessionId, result, status, workspace, t, refresh, services, close)
+        }, result.data.compacted)
+        return
+      }
+      // 正常整理：不再要人点确认，状态直接落进新会话并切过去。
+      tidyCommit(sessionId, result, result.data.status, workspace, t, refresh, services, function () {})
+    }
 
-        function commitAndSwitch(newId) {
-          var payload = { sessionId: sessionId, newSessionId: newId, status: status }
-          if (todoId !== undefined) payload.todoId = todoId
-          tidyRequest('/plugins/dsh-project/status/commit', payload).then(function (committed) {
-            close()
-            if (!committed.ok) {
-              // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
-              tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
-              window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
+    /** 建新会话 → 写状态并继承 → 切过去 → 删旧会话。卡片确认和自动确认都走这里。 */
+    function tidyCommit(sessionId, result, status, workspace, t, refresh, services, close) {
+      // 先建新会话、拿到 id，再提交并继承，最后才删旧会话。
+      // 顺序反了就会出现「新会话空白、旧会话已删」的空窗。
+      var live = typeof services === 'function' ? services() : {}
+      var sessions = live.sessions
+      var todoId = typeof result.data.todoId === 'string' && result.data.todoId !== ''
+        ? result.data.todoId
+        : undefined
+      var todoCwd = typeof result.data.todoCwd === 'string' ? result.data.todoCwd : ''
+      var workspaceId = result.data.workspaceId !== undefined && result.data.workspaceId !== null
+        ? result.data.workspaceId
+        : tidyWorkspaceId(live.workspaces, sessionId)
+      var target
+      var hasWorkspace = typeof workspaceId === 'string' && workspaceId !== ''
+      // 工作区优先：待办也开在自己的工作区里，新会话才不会又要求选文件夹。
+      if (hasWorkspace) {
+        target = { workspaceId: workspaceId }
+      } else if (todoId !== undefined) {
+        target = todoCwd !== '' ? { cwd: todoCwd } : undefined
+      } else if (typeof result.data.cwd === 'string' && result.data.cwd !== '') {
+        target = { cwd: result.data.cwd }
+      }
+      // 待办要工作区或自己的草稿目录；普通会话必须有工作区。缺一样就不建。
+      var creatable = sessions && typeof sessions.create === 'function' && target !== undefined
+        && (todoId !== undefined ? (hasWorkspace || todoCwd !== '') : hasWorkspace)
+      if (!creatable) {
+        close()
+        console.warn('[dsh-project] tidy inheritance unavailable', {
+          hasSessions: Boolean(sessions && typeof sessions.create === 'function'),
+          todoId: todoId,
+          workspaceId: workspaceId,
+          planWorkspaceId: result.data.workspaceId,
+        })
+        window.alert(t('tidyNoWorkspace', {}))
+        return
+      }
+      // 标题和状态都继承不上就不算整理成功：建出来的新会话一律回滚。
+      var createdId
+      sessions.create(target).then(function (newId) {
+        createdId = newId
+        return tidyListSession(sessions, newId).then(function () {
+          return tidyRenameSession(sessions, newId, result.data.title)
+        })
+      }).then(function () {
+        commitAndSwitch(createdId)
+      }).catch(function (error) {
+        close()
+        console.warn('[dsh-project] tidy create failed', error)
+        if (typeof createdId === 'string' && createdId !== '') {
+          tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
+        }
+        window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
+      })
+
+      function commitAndSwitch(newId) {
+        var payload = { sessionId: sessionId, newSessionId: newId, status: status }
+        if (todoId !== undefined) payload.todoId = todoId
+        tidyRequest('/plugins/dsh-project/status/commit', payload).then(function (committed) {
+          close()
+          if (!committed.ok) {
+            // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
+            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+            window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
+            return
+          }
+          // 状态已经写成，从这里起出错不能再删旧会话。
+          // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
+          tidyListSession(sessions, newId).then(function () {
+            try {
+              if (workspace && typeof workspace.openSession === 'function') {
+                workspace.openSession(newId)
+              } else if (live.navigation && typeof live.navigation.openSession === 'function') {
+                live.navigation.openSession(newId)
+              } else if (live.workspace && typeof live.workspace.openSession === 'function') {
+                live.workspace.openSession(newId)
+              } else {
+                throw new Error('uiWorkspace.openSession unavailable')
+              }
+            } catch (error) {
+              console.warn('[dsh-project] tidy switch failed', error)
+              if (typeof refresh === 'function') refresh()
+              window.alert(t('tidySwitchFailed', { message: tidyErrorText(error, t) }))
               return
             }
-            // 状态已经写成，从这里起出错不能再删旧会话。
-            // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
-            tidyListSession(sessions, newId).then(function () {
-              try {
-                if (workspace && typeof workspace.openSession === 'function') {
-                  workspace.openSession(newId)
-                } else if (live.navigation && typeof live.navigation.openSession === 'function') {
-                  live.navigation.openSession(newId)
-                } else if (live.workspace && typeof live.workspace.openSession === 'function') {
-                  live.workspace.openSession(newId)
-                } else {
-                  throw new Error('uiWorkspace.openSession unavailable')
-                }
-              } catch (error) {
-                console.warn('[dsh-project] tidy switch failed', error)
-                if (typeof refresh === 'function') refresh()
-                window.alert(t('tidySwitchFailed', { message: tidyErrorText(error, t) }))
-                return
-              }
-              setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
-              // 不往会话里补接续消息：摘要归状态面板和系统提示词，新会话保持干净。
-              // commit 已经把归属会话换掉了，列表立刻刷新，别等删除结果。
-              if (typeof refresh === 'function') refresh()
-            })
-          }).catch(function (error) {
-            close()
-            console.warn('[dsh-project] tidy commit failed', error)
-            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
-            window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
+            setTimeout(function () { tidyDeleteOld(sessionId, 0, t, refresh) }, 700)
+            // 不往会话里补接续消息：摘要归状态面板和系统提示词，新会话保持干净。
+            // commit 已经把归属会话换掉了，列表立刻刷新，别等删除结果。
+            if (typeof refresh === 'function') refresh()
           })
-        }
-      }, result.data.compacted)
+        }).catch(function (error) {
+          close()
+          console.warn('[dsh-project] tidy commit failed', error)
+          tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+          window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
+        })
+      }
     }
 
     return {
