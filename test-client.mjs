@@ -48,6 +48,18 @@ const checks = [
   ['creates todos through the prepare and create routes', /\/todos\/prepare[\s\S]*\/todos\/create/],
   ['opens the new session inside the todo workspace', /sessions\.create\(\{ workspaceId: workspaceId \}\)/],
   ['collects a half-created todo', /function todoDiscardPrepared/],
+  ['offers a one-click scratch session in the todo header', /todoQuickSession/],
+  ['creates the scratch session from prepare without a todo record', /function todoQuickSession[\s\S]*?\/todos\/prepare[\s\S]*?todoStartSession\(services, prepared\.workspaceId, prepared\.cwd\)/],
+  ['keeps one scratch creation in flight', /var QUICK_CREATING = false/],
+  ['shows the busy spinner while the scratch session opens', /quickBusy \? spinRing/],
+  ['lists scratch sessions from the shared todo cwd', /fact\.cwd !== state\.cwd/],
+  ['gives scratch sessions their own group', /dwc-temp-head/],
+  ['opens a scratch row in the todo list', /openTempSession/],
+  ['waits for the session list before showing scratch rows', /snapshot\.phase !== 'ready'/],
+  ['skips archived sessions in the scratch group', /archivedSessionIds/],
+  ['uses the durable session title for scratch rows', /title: typeof row\.title === 'string'/],
+  ['refreshes todos after a tidy moves the session', /if \(todoId !== undefined\) void todoLoad\(\)/],
+  ['falls back to a todo cwd or the prepared cwd', /fromHost !== '' \? fromHost/],
   ['edits a todo title and scope through its own route', /\/todos\/edit/],
   ['reads the last activity from the session list', /row\.updatedAt/],
   ['reads live session status from the slot hook', /props\.useSessionStatus/],
@@ -93,12 +105,23 @@ const checks = [
   ['marks a todo row whose tidy waits for confirmation', /pendingTidy\(todo\.sessionId\) === true[\s\S]*?tone: 'review'/],
   ['closes the card through the store', /function tidyConfirmClose\(\) \{\s*tidyConfirmSet\(\{/],
   ['runs one tidy generation at a time', /TIDY_PLANNING = true/],
+  ['reports a scratch session that could not open', /todoQuickOpenFailed/],
 ]
 
 for (const [name, pattern] of checks) {
   assert.match(source, pattern, name)
   console.log('ok   ' + name)
 }
+
+// 临时会话只建会话，不写待办记录；准备阶段失败时要回收刚建出来的目录/空工作区。
+const quickSession = source.slice(
+  source.indexOf('function todoQuickSession'),
+  source.indexOf('function todoDiscardPrepared'),
+)
+assert.notEqual(quickSession, '', 'quick session implementation found')
+assert.doesNotMatch(quickSession, /\/todos\/create/, 'the scratch session must not write a todo record')
+assert.match(quickSession, /todoDiscardPrepared\(prepared\)/, 'a failed scratch creation cleans up')
+console.log('ok   the scratch session never writes a todo record')
 
 assert.equal((source.match(/imeComposing\(titleInput\)/g) ?? []).length, 2, 'both todo dialogs guard IME Enter')
 console.log('ok   both todo dialogs guard IME Enter')

@@ -143,8 +143,14 @@ window.__ModuleLoader__.load({
         todoCreate: '创建并打开',
         todoCreating: '创建中…',
         todoCreateFailed: '创建待办失败：{message}',
+        todoQuickTitle: '新建临时会话',
+        todoQuickFailed: '创建临时会话失败：{message}',
+        todoQuickOpenFailed: '临时会话已经建好，但没能切过去：{message}。可以在待办列表的「临时」分组里找到它。',
+        todoQuickNoSessions: '这个 dsh 版本没有会话服务，建不了临时会话。',
+        todoTemp: '临时 {n}',
+        todoTempUntitled: '空白会话',
         todoEmpty: '还没有待办。',
-        todoEmptyHint: '新建一条，它自带一个会话，之后可以反复整理。',
+        todoEmptyHint: '新建一条，它自带一个会话，之后可以反复整理；只想先随便聊，点标题栏的新建临时会话。',
         todoRefresh: '刷新',
         todoLoadFailed: '读取待办失败：{message}',
         todoTidy: '整理',
@@ -301,8 +307,14 @@ window.__ModuleLoader__.load({
         todoCreate: 'Create and open',
         todoCreating: 'Creating…',
         todoCreateFailed: 'Could not create the todo: {message}',
+        todoQuickTitle: 'New scratch session',
+        todoQuickFailed: 'Could not create the scratch session: {message}',
+        todoQuickOpenFailed: 'The session was created, but switching to it failed: {message}. You can find it in the Scratch group of the todo list.',
+        todoQuickNoSessions: 'This dsh build has no session service, so no session can be created.',
+        todoTemp: 'Scratch {n}',
+        todoTempUntitled: 'Blank session',
         todoEmpty: 'No todos yet.',
-        todoEmptyHint: 'Create one; it gets its own session and can be tidied repeatedly.',
+        todoEmptyHint: 'Create one; it gets its own session and can be tidied repeatedly. To just start talking, use New scratch session in the header.',
         todoRefresh: 'Refresh',
         todoLoadFailed: 'Could not load todos: {message}',
         todoTidy: 'Tidy',
@@ -351,6 +363,8 @@ window.__ModuleLoader__.load({
     var ICON_SAVE = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.8 2.8h8.2l2.2 2.2v8.2H2.8z"/><path d="M5.5 2.8v3.4h4.4V2.8"/><path d="M5.5 13.2V9.6h5v3.6"/></svg>'
     var ICON_TODO = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.4" y="3" width="11.2" height="10" rx="2.2"/><path d="M5.2 6.2l1.2 1.2 2-2M5.2 10l1.2 1.2 2-2M10.2 6.6h1.4M10.2 10.4h1.4"/></svg>'
     var ICON_ADD = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1" aria-hidden="true"><path d="M8 2V14"></path><path d="M2 8H14"></path></svg>'
+    // 和 dsh 图标集里的 new-chat-outline 同一路径，语义是「开一条新会话」。
+    var ICON_NEW_CHAT = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke-width="1.2" aria-hidden="true"><path d="M2.37091 11.2501C1.58745 9.89288 1.32067 8.29835 1.61969 6.76006C1.91872 5.22177 2.76342 3.8433 3.99826 2.87846C5.2331 1.91362 6.77494 1.42737 8.33988 1.50925C9.90482 1.59113 11.3875 2.23562 12.5149 3.32406C13.6425 4.41269 14.3387 5.87206 14.4754 7.4334C14.612 8.99474 14.18 10.5529 13.2587 11.8209C12.3375 13.0888 10.9891 13.9813 9.46194 14.3337C8.18691 14.628 6.85895 14.5294 5.64989 14.0605C5.1712 13.8748 4.76962 13.4932 4.26534 13.3967C3.67413 13.2835 2.95257 13.5598 2.03794 14.3337" stroke="currentColor"></path><path d="M8 5V11" stroke="currentColor"></path><path d="M5 8H11" stroke="currentColor"></path></svg>'
     // 运行中的圈是 dsh StateDot 的 ongoing 造型：一圈淡轨道 + 呼吸的弧，整组匀速转。
     // 用 SVG 画圆，不用 border：border 拼出来的环是四段直边加斜切口，14px 下看着是方的。
     function spinRing(props) {
@@ -492,6 +506,8 @@ window.__ModuleLoader__.load({
       '.dwc-todo-done-toggle{display:flex;align-items:center;gap:4px;width:100%;padding:4px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;text-align:left;cursor:pointer}',
       '@media (hover:hover){.dwc-todo-done-toggle:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
       '.dwc-todo-done .dwc-todo-item-title{color:var(--dsw-alias-label-tertiary);text-decoration:line-through}',
+      '.dwc-temp{margin-top:8px;flex:none}',
+      '.dwc-temp-head{padding:2px 8px 5px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
       '.dwc-todo-empty{display:flex;flex-direction:column;gap:4px;padding:18px 10px;color:var(--dsw-alias-label-tertiary);font-size:11.5px;line-height:17px;text-align:center}',
       '.dwc-todo-error{display:flex;flex-direction:column;gap:8px;padding:12px 10px;color:var(--dsw-alias-state-error-primary);font-size:11.5px;line-height:17px}',
       '.dwc-todo-rail{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 0;border:none;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font:inherit}',
@@ -1080,7 +1096,7 @@ window.__ModuleLoader__.load({
           }, t('homeStatusOpen'))))
     }
 
-    var TODO_STATE = { mode: false, todos: [], loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
+    var TODO_STATE = { mode: false, todos: [], cwd: '', loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
     var TODO_LISTENERS = new Set()
     var TODO_MOUNT = { on: null, off: null }
 
@@ -1112,7 +1128,19 @@ window.__ModuleLoader__.load({
       return todoRequest('/todos/list', {}).then(function (result) {
         if (result.ok) {
           var todos = result.data && Array.isArray(result.data.todos) ? result.data.todos : []
-          todoSet({ loading: false, todos: todos, loaded: true })
+          // 共用目录跟着列表回来，客户端靠它认出没绑待办的临时会话。
+          // 老 Host 不返回 cwd 时用待办记录里的 cwd；都拿不到就沿用上一次的，
+          // 别把已经认出来的临时组又清空。
+          var fromHost = result.data && typeof result.data.cwd === 'string' ? result.data.cwd : ''
+          var fromTodo = ''
+          for (var ti = 0; ti < todos.length; ti++) {
+            if (typeof todos[ti].cwd === 'string' && todos[ti].cwd !== '') {
+              fromTodo = todos[ti].cwd
+              break
+            }
+          }
+          var cwd = fromHost !== '' ? fromHost : (fromTodo !== '' ? fromTodo : TODO_STATE.cwd)
+          todoSet({ loading: false, todos: todos, cwd: cwd, loaded: true })
           return todos
         }
         todoSet({ loading: false, error: tidyMessage(result, fallbackT), loaded: true })
@@ -1557,6 +1585,35 @@ window.__ModuleLoader__.load({
         if (!hasStatusHook || id === undefined || id === null) return undefined
         return statusAt[String(id)]
       }
+      // 归档的会话不上墙：工作区浏览器也是这么挡的，点进去会被拒。
+      var readWorkspaces = typeof props.useWorkspaces === 'function'
+        ? props.useWorkspaces
+        : function () { return '' }
+      var archivedKey = readWorkspaces(function (snapshot) {
+        if (snapshot === undefined || snapshot === null || !Array.isArray(snapshot.archivedSessionIds)) return ''
+        return snapshot.archivedSessionIds.join('|')
+      }) || ''
+      // 临时会话的料：没绑待办、cwd 是待办共用目录的那些。列表还没到 ready 就先不给，
+      // 免得空态和「临时」组来回闪。标题用 durable title：displayTitle 在空白会话上
+      // 会回退成目录名（work），拿它当会话名会显示成 "work"。
+      var sessionFacts = readSessions(function (snapshot) {
+        if (snapshot === undefined || snapshot === null || snapshot.phase !== 'ready') return ''
+        var ids = Array.isArray(snapshot.ids) ? snapshot.ids : undefined
+        var byId = snapshot.byId
+        if (ids === undefined || byId === undefined || byId === null) return ''
+        var facts = []
+        for (var i = 0; i < ids.length; i++) {
+          var row = byId[ids[i]]
+          if (row === undefined || row === null) continue
+          facts.push({
+            id: String(ids[i]),
+            cwd: typeof row.cwd === 'string' ? row.cwd : '',
+            title: typeof row.title === 'string' ? row.title : '',
+            updatedAt: typeof row.updatedAt === 'number' ? row.updatedAt : 0,
+          })
+        }
+        return JSON.stringify(facts)
+      }) || ''
       useEffect(function () { void todoLoad() }, [])
       if (props.wide === false) {
         var count = 0
@@ -1576,7 +1633,37 @@ window.__ModuleLoader__.load({
         if (state.todos[i].status === 'done') done.push(state.todos[i])
         else open.push(state.todos[i])
       }
+      // 没绑待办、又开在共用目录里的会话就是临时会话。单独列一组，切到别的
+      // 待办之后还能从这里点回去，不用绕到「工作区」视图。
+      var tempRows = []
+      if (state.loaded && typeof state.cwd === 'string' && state.cwd !== '' && sessionFacts !== '') {
+        try {
+          var facts = JSON.parse(sessionFacts)
+          for (var fi = 0; fi < facts.length; fi++) {
+            var fact = facts[fi]
+            if (fact.id === '' || fact.cwd !== state.cwd) continue
+            if (archivedKey !== '' && ('|' + archivedKey + '|').indexOf('|' + fact.id + '|') >= 0) continue
+            if (todoForSession(state.todos, fact.id) !== null) continue
+            tempRows.push(fact)
+          }
+        } catch (error) {
+          console.warn('[dsh-project] temp session parse failed', error)
+        }
+        tempRows.sort(function (left, right) { return right.updatedAt - left.updatedAt })
+      }
+      var openTempSession = function (id) {
+        var live = typeof services === 'function' ? services() : {}
+        try {
+          if (live.navigation && typeof live.navigation.openSession === 'function') live.navigation.openSession(id)
+        } catch (error) {
+          console.warn('[dsh-project] temp session open failed', error)
+        }
+      }
       var refresh = function () { void todoLoad() }
+      // 建临时会话时按钮置灰：不挡着就会连点出两条空会话。
+      var quickBusyState = useState(false)
+      var quickBusy = quickBusyState[0]
+      var setQuickBusy = quickBusyState[1]
       // 整理结果待确认：卡片只在它那条会话的输入框上方，列表里先标出来。
       var tidyConfirm = useTidyConfirm()
       var pendingTidy = function (id) {
@@ -1593,6 +1680,16 @@ window.__ModuleLoader__.load({
           h('h2', { className: 'dwc-todo-head-title' },
             h(ViewLabel, { t: t, text: t('todoMode') })),
           h('button', { type: 'button', className: 'dwc-todo-act', title: t('todoRefresh'), onClick: refresh }, Icon(ICON_REFRESH)),
+          // 临时会话：不填标题和范围，直接在共用目录里开一条空会话。
+          h('button', {
+            type: 'button',
+            className: 'dwc-todo-act',
+            title: t(quickBusy ? 'todoCreating' : 'todoQuickTitle'),
+            'aria-label': t(quickBusy ? 'todoCreating' : 'todoQuickTitle'),
+            'aria-busy': quickBusy ? 'true' : 'false',
+            disabled: quickBusy,
+            onClick: function () { todoQuickSession(t, services, setQuickBusy) },
+          }, quickBusy ? spinRing({ size: 14 }) : Icon(ICON_NEW_CHAT)),
           h('button', {
             type: 'button',
             className: 'dwc-todo-act',
@@ -1603,12 +1700,27 @@ window.__ModuleLoader__.load({
         state.error !== '' ? h('div', { className: 'dwc-todo-error' },
           state.error,
           h('button', { type: 'button', className: 'dwc-todo-act', onClick: refresh }, t('todoRetry'))) : null,
-        open.length === 0 && !state.loading ? h('div', { className: 'dwc-todo-empty' },
+        open.length === 0 && tempRows.length === 0 && !state.loading ? h('div', { className: 'dwc-todo-empty' },
           h('div', null, t('todoEmpty')),
           h('div', null, t('todoEmptyHint'))) : null,
         h('div', { className: 'dwc-todo-list' }, open.map(function (todo) {
           return todoRow(todo, t, listed, services, refresh, false, lastActive, statusOf, currentId, pendingTidy, runningTidy)
         })),
+        tempRows.length > 0 ? h('div', { className: 'dwc-temp' },
+          h('div', { className: 'dwc-temp-head' }, t('todoTemp', { n: tempRows.length })),
+          h('div', { className: 'dwc-todo-list' }, tempRows.map(function (row) {
+            var title = row.title !== '' ? row.title : t('todoTempUntitled')
+            var isCurrent = currentId !== '' && String(currentId) === String(row.id)
+            return h('div', {
+              className: 'dwc-todo-item is-clickable' + (isCurrent ? ' is-current' : ''),
+              key: row.id,
+              onClick: function () { openTempSession(row.id) },
+            },
+              h('div', { className: 'dwc-todo-item-top' },
+                h('span', { className: 'dwc-todo-item-title', title: title }, title)),
+              row.updatedAt > 0 ? h('div', { className: 'dwc-todo-item-meta' },
+                h('span', null, t('todoLastActive', { time: shortTime(row.updatedAt) }))) : null)
+          }))) : null,
         done.length > 0 ? h('div', { className: 'dwc-todo-done' },
           h('button', { type: 'button', className: 'dwc-todo-done-toggle', onClick: function () { todoSet({ doneOpen: !TODO_STATE.doneOpen }) } }, t('todoDoneCount', { n: done.length })),
           TODO_STATE.doneOpen ? h('div', { className: 'dwc-todo-list' }, done.map(function (todo) {
@@ -2449,7 +2561,60 @@ window.__ModuleLoader__.load({
       return Promise.resolve(sessions.create({ cwd: cwd }))
     }
 
-    /** 准备到一半就放弃：删掉这次的空记录；共用工作区由 Host 按剩余待办数决定收不收。 */
+    /** 建临时会话时独占：按钮会重挂，组件里的 state 挡不住连点。 */
+    var QUICK_CREATING = false
+
+    /**
+     * 临时会话：不写待办记录，直接在待办共用目录里开一条空会话并打开。
+     * 目录和工作区由 prepare 现建；建会话失败就按「准备到一半放弃」收尾，
+     * 一条待办、一条会话都不剩时共用工作区跟着收掉。
+     */
+    function todoQuickSession(t, services, onBusy) {
+      if (QUICK_CREATING) return
+      var live = typeof services === 'function' ? services() : {}
+      var sessions = live.sessions
+      if (!sessions || typeof sessions.create !== 'function') {
+        window.alert(t('todoQuickNoSessions'))
+        return
+      }
+      QUICK_CREATING = true
+      if (typeof onBusy === 'function') onBusy(true)
+      var prepared = null
+      function notifyOpenFailed(error) {
+        console.warn('[dsh-project] quick session open failed', error)
+        window.alert(t('todoQuickOpenFailed', { message: tidyErrorText(error, t) }))
+      }
+      todoRequest('/todos/prepare', {}).then(function (result) {
+        if (!result.ok) throw new Error(tidyMessage(result, t))
+        prepared = result.data || {}
+        // 先把共用目录记下来：老 Host 的列表不带 cwd，靠 prepare 这个值也能认出临时会话。
+        if (typeof prepared.cwd === 'string' && prepared.cwd !== '') todoSet({ cwd: prepared.cwd })
+        return todoStartSession(services, prepared.workspaceId, prepared.cwd).then(function (sessionId) {
+          return tidyListSession(sessions, sessionId).then(function () {
+            try {
+              var opening = live.navigation && typeof live.navigation.openSession === 'function'
+                ? live.navigation.openSession(sessionId)
+                : undefined
+              // openSession 可能是异步的；失败要说出来，否则按钮恢复了但什么都没发生。
+              if (opening !== undefined && opening !== null && typeof opening.then === 'function') {
+                opening.catch(notifyOpenFailed)
+              }
+            } catch (error) {
+              notifyOpenFailed(error)
+            }
+          })
+        })
+      }).catch(function (error) {
+        if (prepared !== null) void todoDiscardPrepared(prepared)
+        console.warn('[dsh-project] quick session failed', error)
+        window.alert(t('todoQuickFailed', { message: tidyErrorText(error, t) }))
+      }).finally(function () {
+        QUICK_CREATING = false
+        if (typeof onBusy === 'function') onBusy(false)
+      })
+    }
+
+    /** 准备到一半就放弃：删掉这次的空记录；共用工作区由 Host 按剩余待办和会话决定收不收。 */
     function todoDiscardPrepared(data) {
       if (data === null || typeof data !== 'object' || typeof data.id !== 'string' || data.id === '') return Promise.resolve()
       return todoRequest('/todos/delete', {
@@ -2967,6 +3132,9 @@ window.__ModuleLoader__.load({
             return
           }
           // 状态已经写成，从这里起出错不能再删旧会话。
+          // Host 已经把待办的归属会话换成新会话；客户端列表不跟着刷新的话，
+          // 新会话会被「临时」分组认走，待办卡片还停在刚删掉的旧会话上。
+          if (todoId !== undefined) void todoLoad()
           // 刚建出来的会话还没在客户端列表里，先刷新，否则切不过去。
           tidyListSession(sessions, newId).then(function () {
             try {

@@ -279,16 +279,21 @@ export async function ensureTodoWorkspace(ctx, config) {
 }
 
 /**
- * 启动时校准共用工作区：有未完成的待办才建，老版本存下来的「待办」标题在这一步改成 todos。
- * 没有待办就不动，免得侧栏多一个空组；失败只影响标题，下次打开待办列表还会再试。
+ * 启动时校准共用工作区：有未完成的待办就建出来；没有待办、工作区上也没有
+ * 会话时收掉，免得删完临时会话后侧栏一直挂一个空组。老版本存下来的「待办」
+ * 标题在这一步改成 todos。失败不算故障，下次打开待办列表还会再试。
  */
 async function reconcileTodoWorkspace(ctx, config) {
   try {
     const todos = await listTodos(config)
-    if (!todos.some(todo => todo.status === 'open')) return
-    await ensureTodoWorkspace(ctx, config)
+    if (todos.some(todo => todo.status === 'open')) {
+      await ensureTodoWorkspace(ctx, config)
+      return
+    }
+    const sharedId = sharedWorkspaceId(ctx, config)
+    if (sharedId !== '' && !workspaceHasSessions(ctx, sharedId)) await dropTodoWorkspace(ctx, sharedId)
   } catch {
-    // 标题没改过来不算故障
+    // 标题没改过来、空工作区没收回都不算故障
   }
 }
 
@@ -296,6 +301,36 @@ async function reconcileTodoWorkspace(ctx, config) {
 function sharedWorkspaceId(ctx, config) {
   const cwd = realTodoWorkDir(config)
   return cwd === '' ? '' : workspaceIdFor(ctx, cwd)
+}
+
+/**
+ * 共用工作区里还有会话吗？临时会话不写待办记录，所以「一条待办都不剩」
+ * 不再等于「工作区没人用」；拆之前必须再看一眼工作区上的会话。
+ * 读不出来时按「有」处理，宁可留一个空工作区。
+ */
+function workspaceHasSessions(ctx, workspaceId) {
+  try {
+    const registry = workspaceRegistryOf(ctx)
+    if (registry === undefined) return false
+    let workspace
+    if (typeof registry.get === 'function') {
+      workspace = registry.get(workspaceId)
+    } else if (typeof registry.list === 'function') {
+      // 老注册表没有 get：按 id 在列表里找。
+      for (const item of registry.list()) {
+        if (item.id === workspaceId) {
+          workspace = item
+          break
+        }
+      }
+    } else {
+      return true
+    }
+    const ids = workspace !== undefined && workspace !== null ? workspace.sessionIds : undefined
+    return Array.isArray(ids) && ids.length > 0
+  } catch {
+    return true
+  }
 }
 
 /** 老记录按待办 id 建过 `<todoDir>/<id>/work`；返回那个目录，不是就不管。 */
@@ -1067,7 +1102,9 @@ async function handleTodoList(ctx, req, res, config) {
   for (let index = 0; index < stored.length; index++) {
     todos.push(await migrateTodo(ctx, config, stored[index]))
   }
-  send(res, 200, { ok: true, todos })
+  // 共用目录也告诉客户端：没绑待办的会话按这个 cwd 归到「临时」一组。
+  const cwd = await ensureTodoWorkDir(config)
+  send(res, 200, { ok: true, todos, cwd })
 }
 
 async function handleTodoPrepare(ctx, req, res, config) {
@@ -1228,8 +1265,10 @@ async function handleTodoDelete(ctx, req, res, config) {
   }
   const sharedId = sharedWorkspaceId(ctx, config)
   if (legacyWorkspace !== '' && legacyWorkspace !== sharedId) await dropTodoWorkspace(ctx, legacyWorkspace)
-  // 一条待办都不剩时把共用工作区也收掉，侧栏不留空目录。
-  if (sharedId !== '' && (await listTodos(config)).length === 0) await dropTodoWorkspace(ctx, sharedId)
+  // 一条待办都不剩、工作区上也没有临时会话时，才把共用工作区收掉。
+  if (sharedId !== '' && (await listTodos(config)).length === 0 && !workspaceHasSessions(ctx, sharedId)) {
+    await dropTodoWorkspace(ctx, sharedId)
+  }
   send(res, 200, { ok: true, removed: todo !== undefined })
 }
 

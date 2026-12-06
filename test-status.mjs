@@ -59,9 +59,35 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
   const prompts = []
   const sections = []
   const routes = []
+  // 假工作区注册表：create 按路径去重，get 让「工作区里还有没有会话」可判，delete 记下调用。
+  const workspaces = []
+  const workspaceRegistry = {
+    list: () => workspaces,
+    get: (id) => workspaces.find(workspace => workspace.id === id),
+    async create(path, title) {
+      const existing = workspaces.find(workspace => workspace.path === path)
+      if (existing !== undefined) return existing
+      const workspace = {
+        id: 'ws-' + (workspaces.length + 1),
+        path,
+        title,
+        sessionIds: [],
+        setTitle(next) { this.title = next },
+      }
+      workspaces.push(workspace)
+      return workspace
+    },
+    async delete(id) {
+      const index = workspaces.findIndex(workspace => workspace.id === id)
+      if (index < 0) return false
+      workspaces.splice(index, 1)
+      return true
+    },
+  }
   const values = {
     sessions: { get: (id) => (id === SESSION_ID ? session : undefined) },
     agents: { get: (id) => (id === SESSION_ID ? agent : undefined) },
+    workspaceRegistry,
     webServer: { register: (route) => { routes.push(route); return () => {} } },
     compaction,
     llm: {
@@ -107,7 +133,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
     assert.notEqual(res.payload, undefined, `路由 ${path} 应在超时前写完响应`)
     return res
   }
-  return { cwd, session, prompts, sections, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
+  return { cwd, session, prompts, sections, workspaces, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
 }
 
 async function exists(path) {
@@ -227,6 +253,8 @@ async function exists(path) {
   const todoId = prepared.payload.id
   assert.match(todoId, /^todo-/)
   assert.equal(await exists(prepared.payload.cwd), true)
+  // prepare 只保证目录和工作区，不落记录：临时会话靠这一步拿工作区，不能顺手建出一条待办。
+  assert.equal((await b.call('/plugins/dsh-project/todos/list', {})).payload.todos.length, 0)
 
   const scope = [join(b.cwd, 'plugin'), join(b.cwd, 'README.md')]
   const created = await b.call('/plugins/dsh-project/todos/create', {
@@ -293,6 +321,26 @@ async function exists(path) {
   })
   assert.equal(committed.status, 200, JSON.stringify(committed.payload))
   assert.equal(committed.payload.status.sessionId, 'session-cold-next')
+  await b.cleanup()
+}
+
+// 4d. 临时会话占着共用工作区时，删待办 / 失败收尾不能把工作区拆掉。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  const prepared = await b.call('/plugins/dsh-project/todos/prepare', {})
+  assert.equal(prepared.status, 200, JSON.stringify(prepared.payload))
+  const shared = b.workspaces.find(workspace => workspace.id === prepared.payload.workspaceId)
+  assert.notEqual(shared, undefined, 'prepare 要注册共用工作区')
+  // 没有待办记录，但开着一台临时会话。
+  shared.sessionIds.push('session-scratch')
+  const kept = await b.call('/plugins/dsh-project/todos/delete', { todoId: 'todo-missing' })
+  assert.equal(kept.status, 200, JSON.stringify(kept.payload))
+  assert.ok(b.workspaces.some(workspace => workspace.id === shared.id), '工作区里还有会话时不拆')
+  // 会话没了才收掉，侧栏不留空组。
+  shared.sessionIds.length = 0
+  const dropped = await b.call('/plugins/dsh-project/todos/delete', { todoId: 'todo-missing' })
+  assert.equal(dropped.status, 200, JSON.stringify(dropped.payload))
+  assert.equal(b.workspaces.some(workspace => workspace.id === shared.id), false, '没有会话时才拆')
   await b.cleanup()
 }
 
