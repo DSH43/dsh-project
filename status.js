@@ -50,14 +50,15 @@ const MAX_SCOPE_LENGTH = 500
 const INSTRUCTION = [
   '你是项目状态记录员。下面是一段工作对话，把它压成一份项目状态 JSON。只输出 JSON，不要解释，不要代码块。',
   '',
-  '只留现在仍然成立的结论，不要把过程还原一遍：不复述聊了什么、不按时间顺序记流水账、',
-  '不写已经做完的事、不写例子和原话。字段填不满就空着，不要为了凑数编内容。',
-  '旧状态里已经过时的内容删掉，仍然有效的才保留。',
+  '每一次整理都按这段对话重新判断整份状态：goal、state、summary、todo、decisions、rules、next、scope',
+  '全部重过一遍，不是只改 todo 和 summary，也不是把上一版抄一份。上一版状态只是参考：本轮对话没再',
+  '涉及、或者已经做完的，删掉；本轮仍然支持的，才留下。只留现在仍然成立的结论，不复述聊了什么、',
+  '不按时间顺序记流水账、不写已经做完的事、不写例子和原话。字段填不满就空着，不要为了凑数编内容。',
   '',
   '字段要求（都往短里写）：',
-  '- summary：给用户看的接续摘要，80-150 字，一段连贯的话：上一轮在做什么、结论是什么、停在哪。必填；上一版没有这一项也要写，不要照抄旧的。',
-  '- goal：项目目标，一句话，不超过 40 字；不明确就写当前在做的事。',
-  '- state：当前结论，一句话，不超过 60 字：现在处于什么状态、卡在哪或做到哪。',
+  '- summary：给用户看的接续摘要，80-150 字，一段连贯的话：这一轮在做什么、结论是什么、停在哪。必填；上一版没有这一项也要写，不要照抄旧的。',
+  '- goal：这一轮在推进的目标，一句话，不超过 40 字。必填；跟上一版不一样就以本轮为准，上一版已经完成、或者跟本轮无关，就换掉，不许照搬。',
+  '- state：这一轮的结论，一句话，不超过 60 字：做到哪、卡在哪、结论是什么。按本轮对话写，不沿用上一版。',
   '- todo：还没做完的事，最多 3 条，每条不超过 40 字；没有就空数组。',
   '- decisions：仍然有效的决策，最多 5 条，每项 {"text":"…","why":"…"}，各不超过 60 字；被否掉的不写。',
   '- rules：必须遵守的规则，最多 5 条，每条不超过 40 字。',
@@ -66,11 +67,12 @@ const INSTRUCTION = [
 ].join('\n')
 
 /**
- * 交给模型的上一版状态：摘要清空但保留键。
- * 删掉这个键，模型会照着旧键输出，把 summary 漏了（待办整理必带上一版，所以每次都中招）。
+ * 交给模型的上一版状态：summary、goal、state、next 清空但保留键。
+ * 这些字段描述的是「这一轮」，留旧值模型就会照抄，几轮整理之后 goal 还停在第一次的目标；
+ * 删键又会让它跟着漏字段，所以只清空、留键。
  */
 function previousForPrompt(status) {
-  return { ...status, summary: '' }
+  return { ...status, summary: '', goal: '', state: '', next: '' }
 }
 
 /** summary 漏掉时用当前进展兜底，接续那句话不能空着。 */
@@ -601,18 +603,19 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     throw error
   }
   const project = previous?.project || previous?.title || basename(cwd)
-  // 摘要永远按这轮对话重写：把旧的带进去，模型多半会照抄一份过期的。
+  // 状态永远按这轮对话重写：summary/goal/state/next 不进底稿，留着旧值模型多半照抄一份过期的。
   const previousBody = previous === undefined ? undefined : previousForPrompt(previous)
   const prompt = [
     INSTRUCTION,
     '',
     `项目名：${project}`,
-    previousBody === undefined ? '' : `上一版状态（合并后输出新版）：\n${JSON.stringify(previousBody, null, 2)}`,
+    previousBody === undefined ? '' : `上一版状态（只作参考；goal/state/next/summary 已清空，按本轮对话重写）：\n${JSON.stringify(previousBody, null, 2)}`,
     '',
     '对话：',
     transcript,
     '',
-    '输出前自查：summary 必须是一段 80-150 字的接续摘要，写清上一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
+    '输出前自查：summary 必须是一段 80-150 字的接续摘要，写清这一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
+    'goal 和 state 也要按这一轮的对话写，别沿用上一版。',
   ].join('\n')
 
   let attempt

@@ -391,6 +391,27 @@ async function exists(path) {
   await b.cleanup()
 }
 
+// 9b. 上一版的 goal/state/next 不进提示词骨架：几轮之后不许照抄第一版。
+{
+  const b = await bench({ target: { provider: 'p', model: 'm' } })
+  await mkdir(join(b.cwd, '.dsh/status'), { recursive: true })
+  await writeFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), JSON.stringify({
+    project: 'mark2', goal: '旧目标', state: '旧进展', next: '旧下一步', todo: ['旧待办'],
+  }))
+  const res = await b.call('/plugins/dsh-project/status/plan', { sessionId: SESSION_ID })
+  assert.equal(res.status, 200, JSON.stringify(res.payload))
+  const prompt = b.prompts[0].messages[0].content[0].text
+  assert.match(prompt, /按本轮对话重写/, '提示词要说清按本轮重写')
+  assert.match(prompt, /"goal": ""/, '上一版的 goal 要清空')
+  assert.match(prompt, /"state": ""/, '上一版的 state 要清空')
+  assert.match(prompt, /"next": ""/, '上一版的 next 要清空')
+  assert.doesNotMatch(prompt, /旧目标/, '旧 goal 不能当底稿喂回去')
+  assert.doesNotMatch(prompt, /旧进展/, '旧 state 不能当底稿喂回去')
+  assert.match(prompt, /旧待办/, 'todo 仍作为参考保留')
+  assert.equal(res.payload.status.goal, '把 mark2 的海外营销跑起来', '本轮输出覆盖旧 goal')
+  await b.cleanup()
+}
+
 // 10. 没有上一版又不给状态：给一段原文草稿，不弹错误。
 {
   const b = await bench({
