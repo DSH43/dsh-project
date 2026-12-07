@@ -7,7 +7,7 @@
 #   4. 待办模式：侧栏把工作区列表切成待办列表，每条待办是一个可反复 tidy 的会话，
 #      自带全局存放的 todo 记录和文件范围（范围目录注册成会话可写根）。
 #
-# 换会话和删旧会话在客户端做，删除走 dsh-session-delete 的 sessionPurge。
+# 换会话和删旧会话在客户端做，删除走 dsh-session-kit 的 sessionPurge。
 - insert:
     - id: dsh-project
       name: dsh-project

@@ -5,7 +5,7 @@
  * （/tidy 生成）。两者都注入系统提示词，状态额外提供读、写、生成三个路由，
  * 供客户端面板和 /tidy 使用。
  *
- * 这里不删会话、不换会话：删除由 dsh-session-delete 的 sessionPurge 负责，
+ * 这里不删会话、不换会话：删除由 dsh-session-kit 的 sessionPurge 负责，
  * 换会话由客户端负责。任何一个失败都停在原地。
  */
 

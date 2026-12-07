@@ -58,7 +58,7 @@ const checks = [
   ['waits for the session list before showing scratch rows', /snapshot\.phase !== 'ready'/],
   ['skips archived sessions in the scratch group', /archivedSessionIds/],
   ['filters subagent sessions out of the scratch group', /row\.origin === 'subagent'/],
-  ['deletes a scratch session through the session purge route', /function tempPurgeSession[\s\S]*?\/plugins\/dsh-session-delete\/delete/],
+  ['deletes a scratch session through the session purge route', /function tempPurgeSession[\s\S]*?\/plugins\/dsh-session-kit\/delete/],
   ['offers a delete action on scratch rows', /todoTempDeleteTitle/],
   ['uses the durable session title for scratch rows', /title: typeof row\.title === 'string'/],
   ['refreshes todos after a tidy moves the session', /if \(todoId !== undefined\) void todoLoad\(\)/],

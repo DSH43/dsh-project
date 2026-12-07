@@ -2622,7 +2622,7 @@ window.__ModuleLoader__.load({
               workspaceId: data.workspaceId,
             }).then(function (created) {
               if (!created.ok) {
-                tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
+                tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: sessionId }).catch(function () {})
                 var failure = new Error(tidyMessage(created, t))
                 failure.status = created.status
                 throw failure
@@ -2828,7 +2828,7 @@ window.__ModuleLoader__.load({
 
     /** 待办没了，把它的会话也删掉；被占用就退让着重试几次。 */
     function todoPurgeSession(sessionId, t, attempt) {
-      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+      tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: sessionId }).then(function (result) {
         if (result.ok) {
           void todoLoad()
           return
@@ -2846,7 +2846,7 @@ window.__ModuleLoader__.load({
 
     /** 删一条临时会话；会话可能还挂在进程里，409 就退让着重试几次。 */
     function tempPurgeSession(sessionId, t, refresh, attempt, onDone, onFail) {
-      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+      tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: sessionId }).then(function (result) {
         if (result.ok) {
           if (typeof refresh === 'function') refresh()
           if (typeof onDone === 'function') onDone()
@@ -2933,7 +2933,7 @@ window.__ModuleLoader__.load({
       todoStartSession(services, todo.workspaceId, cwd).then(function (sessionId) {
         return todoRequest('/todos/bind', { todoId: todo.id, sessionId: sessionId }).then(function (result) {
           if (!result.ok) {
-            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).catch(function () {})
+            tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: sessionId }).catch(function () {})
             throw new Error(tidyMessage(result, t))
           }
           void todoLoad()
@@ -3117,7 +3117,7 @@ window.__ModuleLoader__.load({
 
     /** 旧会话可能还挂在进程里：409 就退让重试，几次之后再放弃。 */
     function tidyDeleteOld(sessionId, attempt, t, refresh) {
-      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+      tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: sessionId }).then(function (result) {
         if (result.ok) {
           if (typeof refresh === 'function') refresh()
           return
@@ -3265,7 +3265,7 @@ window.__ModuleLoader__.load({
         close()
         console.warn('[dsh-project] tidy create failed', error)
         if (typeof createdId === 'string' && createdId !== '') {
-          tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: createdId }).catch(function () {})
+          tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: createdId }).catch(function () {})
         }
         window.alert(t('tidyCreateFailed', { message: tidyErrorText(error, t) }))
       })
@@ -3277,7 +3277,7 @@ window.__ModuleLoader__.load({
           close()
           if (!committed.ok) {
             // 新会话已经建出来但没写成，删掉它，别留一条空白会话。
-            tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+            tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: newId }).catch(function () {})
             window.alert(t('tidyCommitFailed', { message: tidyMessage(committed, t) }))
             return
           }
@@ -3311,7 +3311,7 @@ window.__ModuleLoader__.load({
         }).catch(function (error) {
           close()
           console.warn('[dsh-project] tidy commit failed', error)
-          tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: newId }).catch(function () {})
+          tidyRequest('/plugins/dsh-session-kit/delete', { sessionId: newId }).catch(function () {})
           window.alert(t('tidyCommitFailed', { message: tidyErrorText(error, t) }))
         })
       }

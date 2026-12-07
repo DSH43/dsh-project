@@ -93,7 +93,7 @@
 | 切换失败 | 状态已写进新会话，只提示没切过去，旧会话保留 |
 | 删旧会话失败 | 弹窗说明原因，新会话照常可用 |
 
-`commit` 必须带新会话 id，没有继承就不写。删除调用 `dsh-session-delete` 的
+`commit` 必须带新会话 id，没有继承就不写。删除调用 `dsh-session-kit` 的
 `sessionPurge`，本插件不碰会话日志。
 
 ## 待办模式
@@ -193,7 +193,7 @@ dsh plugin --profile web add "file:/Users/leeo/Documents/workspace-ds/plugin/dsh
 
 ## 依赖
 
-- 删旧会话：需要 [`dsh-session-delete`](https://github.com/DSH43/dsh-session-delete)。
+- 删旧会话：需要 [`dsh-session-kit`](https://github.com/DSH43/dsh-session-kit)。
 - 没装也能用：照样写状态、建会话、切过去，只是删旧会话那步会弹窗提示失败。
 
 ## 开发

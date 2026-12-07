@@ -1,7 +1,7 @@
 {
   "name": "dsh-project",
   "version": "0.1.0",
-  "description": "项目层：工作区上下文 + 可整理的项目状态 + 待办模式；/tidy 把结论写进状态、换到新会话，旧会话交给 dsh-session-delete 删除",
+  "description": "项目层：工作区上下文 + 可整理的项目状态 + 待办模式；/tidy 把结论写进状态、换到新会话，旧会话交给 dsh-session-kit 删除",
   "license": "MIT",
   "type": "module",
   "main": "index.js",
