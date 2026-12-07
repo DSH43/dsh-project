@@ -48,31 +48,33 @@ const MAX_MESSAGE_CHARS = 6000
 const MAX_SCOPE_LENGTH = 500
 
 const INSTRUCTION = [
-  '你是项目状态记录员。下面是一段工作对话，把它压成一份项目状态 JSON。只输出 JSON，不要解释，不要代码块。',
+  '你是项目状态记录员。下面是一件事进行到当前这一轮的对话；把它并进这件事的状态 JSON。只输出 JSON，不要解释，不要代码块。',
   '',
-  '每一次整理都按这段对话重新判断整份状态：goal、state、summary、todo、decisions、rules、next、scope',
-  '全部重过一遍，不是只改 todo 和 summary，也不是把上一版抄一份。上一版状态只是参考：本轮对话没再',
-  '涉及、或者已经做完的，删掉；本轮仍然支持的，才留下。只留现在仍然成立的结论，不复述聊了什么、',
-  '不按时间顺序记流水账、不写已经做完的事、不写例子和原话。字段填不满就空着，不要为了凑数编内容。',
+  '这份状态描述整件事，不是描述这一轮：goal 是整件事的最终目标，rules/decisions 是整件事的约束，',
+  'state 是整件事当前推进到哪。summary 和 next 才对应轮次：summary 是刚结束这一轮做了什么，',
+  'next 是下一轮建议做什么。上一版状态是整件事的底稿，本轮对话只更新它变化的部分，不是每轮',
+  '重写一份；已经完成、被否掉、跟本轮无关的东西删掉，仍然成立的原样留下。不复述聊了什么、',
+  '不按时间顺序记流水账、不写例子和原话。字段填不满就空着，不要为了凑数编内容。',
   '',
   '字段要求（都往短里写）：',
-  '- summary：给用户看的接续摘要，80-150 字，一段连贯的话：这一轮在做什么、结论是什么、停在哪。必填；上一版没有这一项也要写，不要照抄旧的。',
-  '- goal：这一轮在推进的目标，一句话，不超过 40 字。必填；跟上一版不一样就以本轮为准，上一版已经完成、或者跟本轮无关，就换掉，不许照搬。',
-  '- state：这一轮的结论，一句话，不超过 60 字：做到哪、卡在哪、结论是什么。按本轮对话写，不沿用上一版。',
-  '- todo：还没做完的事，最多 3 条，每条不超过 40 字；没有就空数组。',
+  '- goal：整件事的最终目标，一句话，不超过 40 字。跨轮稳定：上一版说的是整件事就原样保留，只有对话表明方向变了才改；上一版只是某一轮的任务，就提升成整件事的目标。必填；不要把这一轮的结论当 goal。',
+  '- state：整件事当前的状态，一句话，不超过 60 字：整体推进到哪、卡在哪、处于什么阶段。在上一版基础上更新，不是这一轮的小结；上一版只是某一轮的小结，就改写成整件事的现状。',
+  '- summary：刚结束的这一轮做了什么，80-150 字，一段连贯的话：做了什么、结论是什么、停在哪。只写这一轮，不写更早的轮次，也不能照抄上一版。必填。',
+  '- todo：整件事还没做完的事，最多 3 条，每条不超过 40 字；没有就空数组。',
   '- decisions：仍然有效的决策，最多 5 条，每项 {"text":"…","why":"…"}，各不超过 60 字；被否掉的不写。',
   '- rules：必须遵守的规则，最多 5 条，每条不超过 40 字。',
-  '- next：下一步做什么，一句话，不超过 40 字。',
-  '- scope：这个待办真正要读写的目录，绝对路径，最多 16 条。只写对话里明确出现过、或者你确定要反复访问的目录；不确定就不写，不要写单个文件。',
+  '- next：下一轮建议从哪开始，一句话，不超过 40 字。',
+  '- scope：这件事真正要读写的目录，绝对路径，最多 16 条。只写对话里明确出现过、或者你确定要反复访问的目录；不确定就不写，不要写单个文件。',
 ].join('\n')
 
 /**
- * 交给模型的上一版状态：summary、goal、state、next 清空但保留键。
- * 这些字段描述的是「这一轮」，留旧值模型就会照抄，几轮整理之后 goal 还停在第一次的目标；
- * 删键又会让它跟着漏字段，所以只清空、留键。
+ * 交给模型的上一版状态：只清空轮次字段（summary、next），goal/state 留着当底稿。
+ * goal 是整件事的目标、state 是整件事的现状，本来就该跨轮沿用；把它们清空，模型只能拿这一轮的
+ * 对话现造，几轮下来 goal 就成了上一轮的总结。summary/next 描述的就是刚过去的一轮，留旧值模型
+ * 会照抄，所以清空但保留键——删键会让模型跟着漏字段。
  */
 function previousForPrompt(status) {
-  return { ...status, summary: '', goal: '', state: '', next: '' }
+  return { ...status, summary: '', next: '' }
 }
 
 /** summary 漏掉时用当前进展兜底，接续那句话不能空着。 */
@@ -638,19 +640,19 @@ export async function generateStatus(ctx, agent, session, cwd, previous, config)
     throw error
   }
   const project = previous?.project || previous?.title || basename(cwd)
-  // 状态永远按这轮对话重写：summary/goal/state/next 不进底稿，留着旧值模型多半照抄一份过期的。
+  // 整件事的 goal/state 进底稿，模型在上面更新；轮次的 summary/next 清空，避免照抄过期内容。
   const previousBody = previous === undefined ? undefined : previousForPrompt(previous)
   const prompt = [
     INSTRUCTION,
     '',
     `项目名：${project}`,
-    previousBody === undefined ? '' : `上一版状态（只作参考；goal/state/next/summary 已清空，按本轮对话重写）：\n${JSON.stringify(previousBody, null, 2)}`,
+    previousBody === undefined ? '' : `上一版状态（整件事的底稿；summary 和 next 已清空，按这段对话重写）：\n${JSON.stringify(previousBody, null, 2)}`,
     '',
     '对话：',
     transcript,
     '',
     '输出前自查：summary 必须是一段 80-150 字的接续摘要，写清这一轮做了什么、结论是什么、停在哪；不能为空，也不能照抄上一版。',
-    'goal 和 state 也要按这一轮的对话写，别沿用上一版。',
+    'goal 和 state 写整件事，不是这一轮：上一版说的是整件事就沿用，只是某一轮的任务或进度就提升到整件事，方向和进展真变了才改。',
   ].join('\n')
 
   let attempt
@@ -829,10 +831,11 @@ export function renderStatusPrompt(status) {
   if (status === undefined) return ''
   const lines = ['## 项目状态（本会话上次整理）']
   if (status.project) lines.push(`- 项目：${status.project}`)
+  // 整件事的目标和现状排在前面，轮次信息（上一轮、下一步）跟在后面。
+  if (status.goal) lines.push(`- 整体目标：${status.goal}`)
+  if (status.state) lines.push(`- 当前状态：${status.state}`)
   // 接续摘要以前塞在会话的第一句话里，现在归状态文件：新会话不带任何对话消息。
   if (status.summary) lines.push(`- 上一轮：${status.summary}`)
-  if (status.goal) lines.push(`- 目标：${status.goal}`)
-  if (status.state) lines.push(`- 当前：${status.state}`)
   if (status.doing.length > 0) lines.push(`- 在做：${status.doing.join('；')}`)
   if (status.todo.length > 0) lines.push(`- 待办：${status.todo.join('；')}`)
   if (status.decisions.length > 0) {
@@ -849,9 +852,9 @@ export function renderTodoPrompt(todo) {
   if (todo === undefined) return ''
   const lines = ['## 待办状态（本会话上次整理）']
   lines.push(`- 待办：${todo.title}`)
+  if (todo.goal) lines.push(`- 整体目标：${todo.goal}`)
+  if (todo.state) lines.push(`- 当前状态：${todo.state}`)
   if (todo.summary) lines.push(`- 上一轮：${todo.summary}`)
-  if (todo.goal) lines.push(`- 目标：${todo.goal}`)
-  if (todo.state) lines.push(`- 当前：${todo.state}`)
   if (todo.doing.length > 0) lines.push(`- 在做：${todo.doing.join('；')}`)
   if (todo.todo.length > 0) lines.push(`- 待办项：${todo.todo.join('；')}`)
   if (todo.decisions.length > 0) {

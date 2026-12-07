@@ -81,8 +81,8 @@ window.__ModuleLoader__.load({
         statusFailed: '读取状态失败：{message}',
         statusRefresh: '刷新状态',
         statusSummary: '上一轮',
-        statusGoal: '目标',
-        statusState: '当前',
+        statusGoal: '整体目标',
+        statusState: '当前状态',
         statusDoing: '在做',
         statusTodo: '待办',
         statusDecisions: '决策',
@@ -248,8 +248,8 @@ window.__ModuleLoader__.load({
         statusFailed: 'Could not read status: {message}',
         statusRefresh: 'Refresh status',
         statusSummary: 'Previous round',
-        statusGoal: 'Goal',
-        statusState: 'State',
+        statusGoal: 'Overall goal',
+        statusState: 'Current state',
         statusDoing: 'Doing',
         statusTodo: 'To do',
         statusDecisions: 'Decisions',
@@ -446,11 +446,11 @@ window.__ModuleLoader__.load({
       '.dwc-btn:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:1px}',
       '.dwc-confirm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0 0;font-size:11.5px;line-height:17px;color:var(--dsw-alias-state-warn-label);flex:none}',
       '.dwc-status{display:block;flex:1;min-height:120px;padding:12px 14px;border:0.5px solid var(--dsw-alias-border-l3);border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-layer-1);overflow:auto;font-size:12px;line-height:18px}',
-      '.dwc-status-row{display:flex;gap:10px;margin-bottom:7px}',
-      '.dwc-status-key{flex:none;width:52px;color:var(--dsw-alias-label-tertiary);font-size:11.5px}',
-      '.dwc-status-val{flex:1;min-width:0;overflow-wrap:anywhere}',
-      '.dwc-status-list{margin:0;padding-left:16px}',
-      '.dwc-status-list li{margin:1px 0}',
+      '.dwc-status-section{margin-bottom:16px}',
+      '.dwc-status-heading{margin:0 0 4px;font-size:13px;line-height:19px;font-weight:600;letter-spacing:.01em;color:var(--dsw-alias-label-primary)}',
+      '.dwc-status-para{margin:0;font-size:12px;line-height:19px;color:var(--dsw-alias-label-secondary);overflow-wrap:anywhere;white-space:pre-wrap}',
+      '.dwc-status-list{margin:0;padding-left:16px;color:var(--dsw-alias-label-secondary)}',
+      '.dwc-status-list li{margin:1px 0;line-height:19px}',
       '.dwc-status-meta{margin-top:10px;font-size:11px;line-height:16px;color:var(--dsw-alias-label-tertiary)}',
       '.dwc-todo-toggle{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 7px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12px;line-height:18px;cursor:pointer;white-space:nowrap}',
       '.dwc-mode-trigger{display:inline-flex;align-items:center;gap:3px;flex:none;height:20px;padding:0 5px;box-sizing:border-box;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);font:inherit;font-size:11px;line-height:16px;cursor:pointer;white-space:nowrap}',
@@ -2321,34 +2321,34 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'dwc-preview is-empty' }, t('previewEmpty'))
           : h('pre', { className: 'dwc-preview' }, preview)
 
-      /** 状态行：字符串一行，数组一列；空值不占位。 */
-      function statusLine(key, value) {
-        if (typeof value !== 'string' || value === '') return null
-        return h('div', { key: key, className: 'dwc-status-row' },
-          h('div', { className: 'dwc-status-key' }, t(key)),
-          h('div', { className: 'dwc-status-val' }, value))
-      }
-      function statusList(key, items) {
-        if (!Array.isArray(items) || items.length === 0) return null
-        return h('div', { key: key, className: 'dwc-status-row' },
-          h('div', { className: 'dwc-status-key' }, t(key)),
-          h('div', { className: 'dwc-status-val' },
-            h('ul', { className: 'dwc-status-list' }, items.map(function (entry, index) {
+      /** 状态一节：标题独占一行，正文跟在下面；列表竖排。空值不占位。 */
+      function statusSection(key, value) {
+        if (Array.isArray(value)) {
+          if (value.length === 0) return null
+          return h('section', { key: key, className: 'dwc-status-section' },
+            h('h3', { className: 'dwc-status-heading' }, t(key)),
+            h('ul', { className: 'dwc-status-list' }, value.map(function (entry, index) {
               var text = entry !== null && typeof entry === 'object' && typeof entry.text === 'string'
                 ? (entry.why ? entry.text + '（' + entry.why + '）' : entry.text)
                 : entry
               return h('li', { key: index }, text)
-            }))))
+            })))
+        }
+        if (typeof value !== 'string' || value === '') return null
+        return h('section', { key: key, className: 'dwc-status-section' },
+          h('h3', { className: 'dwc-status-heading' }, t(key)),
+          h('p', { className: 'dwc-status-para' }, value))
       }
+      // 顺序按「整件事 → 这一段」排：目标、现状，然后是上一轮、待办、建议，最后是长期约束。
       var statusRows = status === null ? [] : [
-        statusLine('statusSummary', status.summary),
-        statusLine('statusGoal', status.goal),
-        statusLine('statusState', status.state),
-        statusLine('statusNext', status.next),
-        statusList('statusDoing', status.doing),
-        statusList('statusTodo', status.todo),
-        statusList('statusDecisions', status.decisions),
-        statusList('statusRules', status.rules),
+        statusSection('statusGoal', status.goal),
+        statusSection('statusState', status.state),
+        statusSection('statusSummary', status.summary),
+        statusSection('statusTodo', status.todo),
+        statusSection('statusDoing', status.doing),
+        statusSection('statusNext', status.next),
+        statusSection('statusDecisions', status.decisions),
+        statusSection('statusRules', status.rules),
       ]
       var statusView = statusPhase === 'loading'
         ? h('div', { className: 'dwc-preview is-empty' }, t('loading'))
@@ -2956,6 +2956,7 @@ window.__ModuleLoader__.load({
       ;[
         ['statusGoal', status.goal],
         ['statusState', status.state],
+        ['statusSummary', status.summary],
         ['statusNext', status.next],
       ].forEach(function (entry) {
         if (!entry[1]) return
