@@ -149,6 +149,9 @@ window.__ModuleLoader__.load({
         todoQuickNoSessions: '这个 dsh 版本没有会话服务，建不了临时会话。',
         todoTemp: '临时 {n}',
         todoTempUntitled: '空白会话',
+        todoTempDeleteTitle: '删除临时会话',
+        todoTempDeleteConfirm: '删除「{title}」？这条会话会被删掉，不能撤销。',
+        todoTempDeleteFailed: '删除临时会话失败：{message}',
         todoEmpty: '还没有待办。',
         todoEmptyHint: '新建一条，它自带一个会话，之后可以反复整理；只想先随便聊，点标题栏的新建临时会话。',
         todoRefresh: '刷新',
@@ -313,6 +316,9 @@ window.__ModuleLoader__.load({
         todoQuickNoSessions: 'This dsh build has no session service, so no session can be created.',
         todoTemp: 'Scratch {n}',
         todoTempUntitled: 'Blank session',
+        todoTempDeleteTitle: 'Delete scratch session',
+        todoTempDeleteConfirm: 'Delete “{title}”? The session is removed; this cannot be undone.',
+        todoTempDeleteFailed: 'Could not delete the scratch session: {message}',
         todoEmpty: 'No todos yet.',
         todoEmptyHint: 'Create one; it gets its own session and can be tidied repeatedly. To just start talking, use New scratch session in the header.',
         todoRefresh: 'Refresh',
@@ -1605,6 +1611,8 @@ window.__ModuleLoader__.load({
         for (var i = 0; i < ids.length; i++) {
           var row = byId[ids[i]]
           if (row === undefined || row === null) continue
+          // 子代理会话也开在同一个 cwd，但它们不是用户建的临时会话，别混进来。
+          if (row.origin === 'subagent') continue
           facts.push({
             id: String(ids[i]),
             cwd: typeof row.cwd === 'string' ? row.cwd : '',
@@ -1658,6 +1666,11 @@ window.__ModuleLoader__.load({
         } catch (error) {
           console.warn('[dsh-project] temp session open failed', error)
         }
+      }
+      // 删完临时会话刷一次会话列表，行跟着消失。
+      var refreshSessions = function () {
+        var live = typeof services === 'function' ? services() : {}
+        if (live.sessions && typeof live.sessions.refresh === 'function') void live.sessions.refresh()
       }
       var refresh = function () { void todoLoad() }
       // 建临时会话时按钮置灰：不挡着就会连点出两条空会话。
@@ -1717,7 +1730,17 @@ window.__ModuleLoader__.load({
               onClick: function () { openTempSession(row.id) },
             },
               h('div', { className: 'dwc-todo-item-top' },
-                h('span', { className: 'dwc-todo-item-title', title: title }, title)),
+                h('span', { className: 'dwc-todo-item-title', title: title }, title),
+                h('button', {
+                  type: 'button',
+                  className: 'dwc-todo-more',
+                  title: t('todoTempDeleteTitle'),
+                  'aria-label': t('todoTempDeleteTitle'),
+                  onClick: function (event) {
+                    event.stopPropagation()
+                    tempDeleteDialog(row.id, title, t, refreshSessions)
+                  },
+                }, Icon(ICON_CLOSE))),
               row.updatedAt > 0 ? h('div', { className: 'dwc-todo-item-meta' },
                 h('span', null, t('todoLastActive', { time: shortTime(row.updatedAt) }))) : null)
           }))) : null,
@@ -2737,6 +2760,51 @@ window.__ModuleLoader__.load({
       }).catch(function (error) {
         console.warn('[dsh-project] todo session delete failed', error)
         window.alert(t('todoDeleteSessionLeft', { message: tidyErrorText(error, t) }))
+      })
+    }
+
+    /** 删一条临时会话；会话可能还挂在进程里，409 就退让着重试几次。 */
+    function tempPurgeSession(sessionId, t, refresh, attempt, onDone, onFail) {
+      tidyRequest('/plugins/dsh-session-delete/delete', { sessionId: sessionId }).then(function (result) {
+        if (result.ok) {
+          if (typeof refresh === 'function') refresh()
+          if (typeof onDone === 'function') onDone()
+          return
+        }
+        if (result.status === 409 && attempt < 10) {
+          setTimeout(function () {
+            tempPurgeSession(sessionId, t, refresh, attempt + 1, onDone, onFail)
+          }, 800)
+          return
+        }
+        if (typeof onFail === 'function') onFail(new Error(tidyMessage(result, t)))
+      }).catch(function (error) {
+        console.warn('[dsh-project] scratch session delete failed', error)
+        if (typeof onFail === 'function') onFail(error)
+      })
+    }
+
+    function tempDeleteDialog(sessionId, title, t, refresh) {
+      var ui = todoDialogShell(t, t('todoTempDeleteTitle'))
+      ui.body.appendChild(tidyEl('div', 'dst-note', t('todoTempDeleteConfirm', { title: title })))
+      var cancel = tidyEl('button', 'dst-btn', t('todoCancel'))
+      cancel.type = 'button'
+      cancel.addEventListener('click', ui.close)
+      var confirm = tidyEl('button', 'dst-btn', t('todoDelete'))
+      confirm.type = 'button'
+      confirm.dataset.primary = 'true'
+      ui.foot.appendChild(tidyEl('div', 'dst-spacer'))
+      ui.foot.appendChild(cancel)
+      ui.foot.appendChild(confirm)
+      confirm.addEventListener('click', function () {
+        if (confirm.disabled) return
+        confirm.disabled = true
+        tempPurgeSession(sessionId, t, refresh, 0, function () {
+          ui.close()
+        }, function (error) {
+          confirm.disabled = false
+          window.alert(t('todoTempDeleteFailed', { message: tidyErrorText(error, t) }))
+        })
       })
     }
 
