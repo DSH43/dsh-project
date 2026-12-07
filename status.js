@@ -776,6 +776,48 @@ export async function writeStatusFile(cwd, config, sessionId, status, inheritTo)
   return absolute
 }
 
+/**
+ * 把 tidy 出来的新会话从「空白草稿」变成普通会话。
+ *
+ * dsh 判定一个会话是不是 blank，只看 `sessionListMetadata` 这个投影：它由
+ * `turn/start` 事件翻成 false，别的事件都翻不动。blank 的会话显示居中的输入框
+ * （hero），用户想接着刚才的项目往下聊，但整块界面像还没开始。
+ *
+ * 这里补一对空的 turn 边界（start + end），会话就不再是草稿：输入框落到底部，
+ * 侧栏按标题显示而不是「新会话」。空的 turn 不带任何消息，不进模型历史，
+ * 对话内容仍然是干净的。已有未闭合的 turn 就跳过，别把正常回合搅乱。
+ *
+ * @param {object} ctx - host context。
+ * @param {string} sessionId - 刚建出来的新会话。
+ * @returns {boolean} 是否补上了这对事件。
+ */
+export function markSessionContinued(ctx, sessionId) {
+  const session = liveSession(ctx, sessionId)
+  if (session === undefined || typeof session.append !== 'function') return false
+  let turn = 1
+  try {
+    // 接着已有回合编号，避免和 agent 之后真的开回合撞号。
+    const boundary = ctx.get('agents')?.turnBoundaryOf?.(session)
+    if (boundary !== undefined && boundary !== null) {
+      if (boundary.openTurnStartSeq !== null && boundary.openTurnStartSeq !== undefined) return false
+      if (Number.isFinite(boundary.lastTurn)) turn = boundary.lastTurn + 1
+    }
+  } catch {
+    // 拿不到投影就按 1 算，空会话本来也没有回合
+  }
+  try {
+    session.append([
+      ['turn/start', { turn }],
+      ['turn/end', { turn, reason: { kind: 'completed' } }],
+    ])
+    return true
+  } catch (error) {
+    // 会话还没进入可写状态：跳过就好，界面退回 hero，不影响状态写入。
+    ctx.logger?.warn?.(`[dsh-project] mark session ${sessionId} continued failed: ${String(error)}`)
+    return false
+  }
+}
+
 /** 系统提示词里的一段状态；没有文件就什么都不加。 */
 export function renderStatusPrompt(status) {
   if (status === undefined) return ''
@@ -1030,6 +1072,8 @@ async function handleCommit(ctx, req, res, config) {
   status.project = status.project || basename(target.cwd)
   try {
     const absolute = await writeStatusFile(target.cwd, config, target.session.id, status, newSessionId)
+    // 新会话已经带上状态，别再让它停在居中的空白草稿界面。
+    markSessionContinued(ctx, newSessionId)
     send(res, 200, { ok: true, status, path: absolute, title: sessionTitleOf(ctx, target.session) })
   } catch (error) {
     send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })
@@ -1056,6 +1100,8 @@ async function writeTodoCommit(ctx, res, config, todo, status, newSessionId) {
     const absolute = await writeJson(todoPath(config, todo.id), next)
     const live = liveSession(ctx, newSessionId)
     if (live !== undefined) grantScope(ctx, live, next.scope)
+    // 和普通会话一样：整理完的新会话直接进入对话界面，不再停在居中草稿。
+    markSessionContinued(ctx, newSessionId)
     send(res, 200, { ok: true, status: next, path: absolute, title: todo.title, todoId: todo.id })
   } catch (error) {
     send(res, 500, { code: 'tidy/write-failed', error: error instanceof Error ? error.message : String(error) })

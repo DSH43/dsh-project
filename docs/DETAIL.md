@@ -83,10 +83,19 @@ compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词�
 代价是 dsh 的空白会话语义：新会话在发出第一条消息之前仍显示成侧栏的「新会话」草稿，
 沿用过来的标题也要等第一条消息才显出来。会话本身、状态和提示词注入在切过去时就已经就绪。
 
+所以 commit 写完状态后由 Host 补一对空的回合边界（`markSessionContinued`：`turn/start` +
+`turn/end`，理由是 `completed`）。dsh 的 `sessionListMetadata` 投影只认 `turn/start`，
+补上这对事件会话就不再是草稿：输入框落到对话界面底部，侧栏按继承来的标题显示。事件不带
+任何消息，`deriveMessages()` 仍是空的，模型历史干净；两个事件一次批量提交，避免留一个
+没闭合的回合被下次加载当成崩溃尾巴去修。回合号接着 `turnBoundary.lastTurn` 往下排，
+agent 之后真的开回合是第 2 个，不会撞号。会话当时不在 Host 进程里、或者已经有未闭合回合，
+就跳过，界面退回原来的空白起步页。
+
 hero 界面没有会话头部，`conversation.session.header.utilities` 里的状态按钮够不着。
 补法是同一个 `conversation.input.dock` 槽再注册一个条目 `project-home`：会话快照
 `blank === true` 时渲染接续卡（标题「上次整理」、`summary`、打开面板的按钮），
-发第一条消息后 `blank` 变假，卡片自己消失。卡片和面板走同一条 `/status/read`；
+`blank` 变假，卡片自己消失。上面那对回合事件补成功之后这条卡基本不再出现，它是那种
+「会话不在 Host 上、补不上回合」时的兜底。卡片和面板走同一条 `/status/read`；
 tidy 刚切过去时新会话可能还没在 Host 上打开（`session/not-live`，409），客户端
 每 500ms 重试，最多 6 次，等会话活了再显示摘要。
 

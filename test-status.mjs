@@ -59,6 +59,20 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
   const prompts = []
   const sections = []
   const routes = []
+  // tidy 建出来的新会话在 Host 上是活的：给它们一个只会记 append 的桩，
+  // 用来核对「整理完进入对话界面」补的那对空回合。
+  const freshSessions = new Map()
+  const appended = []
+  function freshSession(id) {
+    if (!freshSessions.has(id)) {
+      freshSessions.set(id, {
+        id,
+        header: { id, cwd },
+        append(events) { appended.push({ sessionId: id, events }); return [] },
+      })
+    }
+    return freshSessions.get(id)
+  }
   // 假工作区注册表：create 按路径去重，get 让「工作区里还有没有会话」可判，delete 记下调用。
   const workspaces = []
   const workspaceRegistry = {
@@ -85,7 +99,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
     },
   }
   const values = {
-    sessions: { get: (id) => (id === SESSION_ID ? session : undefined) },
+    sessions: { get: (id) => (id === SESSION_ID ? session : freshSession(id)) },
     agents: { get: (id) => (id === SESSION_ID ? agent : undefined) },
     workspaceRegistry,
     webServer: { register: (route) => { routes.push(route); return () => {} } },
@@ -133,7 +147,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
     assert.notEqual(res.payload, undefined, `路由 ${path} 应在超时前写完响应`)
     return res
   }
-  return { cwd, session, prompts, sections, workspaces, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
+  return { cwd, session, prompts, sections, workspaces, appended, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
 }
 
 async function exists(path) {
@@ -178,6 +192,12 @@ async function exists(path) {
   }
   const committed = await b.call('/plugins/dsh-project/status/commit', { sessionId: SESSION_ID, newSessionId: 'session-tidy-next', status })
   assert.equal(committed.status, 200, JSON.stringify(committed.payload))
+  // 整理完的新会话不能再是空白草稿：补一对空回合，输入框才落到对话界面底部。
+  const continued = b.appended.find(entry => entry.sessionId === 'session-tidy-next')
+  assert.notEqual(continued, undefined, 'commit 要给新会话补上回合边界')
+  assert.deepEqual(continued.events.map(event => event[0]), ['turn/start', 'turn/end'])
+  assert.deepEqual(continued.events[0][1], { turn: 1 })
+  assert.deepEqual(continued.events[1][1], { turn: 1, reason: { kind: 'completed' } })
   const saved = JSON.parse(await readFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), 'utf8'))
   assert.equal(saved.project, 'mark2')
   assert.equal(saved.summary, '落地页改版中；下一步：写定价页', 'commit 也要补上漏掉的摘要')
