@@ -785,7 +785,15 @@ export async function writeStatusFile(cwd, config, sessionId, status, inheritTo)
  *
  * 这里补一对空的 turn 边界（start + end），会话就不再是草稿：输入框落到底部，
  * 侧栏按标题显示而不是「新会话」。空的 turn 不带任何消息，不进模型历史，
- * 对话内容仍然是干净的。已有未闭合的 turn 就跳过，别把正常回合搅乱。
+ * 对话内容仍然是干净的。
+ *
+ * 回合号用 0，不能用 1。新会话的 agent 在 `agents.create` 那一刻就按当时的
+ * `turnBoundary.lastTurn`（0）冻结了下一个回合号，补完再开回合它照样从 1 开始。
+ * 这里写 1 就会和真回合撞号，聊天时间线按回合号聚合，真回合会被前面那个
+ * 「已完成」的空回合盖成已结束、折叠掉。0 不会和任何真回合撞。
+ *
+ * 会话已经有回合（`lastTurn > 0`）或有一个没闭合的回合就跳过：那时它本来
+ * 就不是草稿，再插一个回合 0 会把它后面的编号搅乱。
  *
  * @param {object} ctx - host context。
  * @param {string} sessionId - 刚建出来的新会话。
@@ -794,21 +802,19 @@ export async function writeStatusFile(cwd, config, sessionId, status, inheritTo)
 export function markSessionContinued(ctx, sessionId) {
   const session = liveSession(ctx, sessionId)
   if (session === undefined || typeof session.append !== 'function') return false
-  let turn = 1
   try {
-    // 接着已有回合编号，避免和 agent 之后真的开回合撞号。
     const boundary = ctx.get('agents')?.turnBoundaryOf?.(session)
     if (boundary !== undefined && boundary !== null) {
       if (boundary.openTurnStartSeq !== null && boundary.openTurnStartSeq !== undefined) return false
-      if (Number.isFinite(boundary.lastTurn)) turn = boundary.lastTurn + 1
+      if (Number.isFinite(boundary.lastTurn) && boundary.lastTurn > 0) return false
     }
   } catch {
-    // 拿不到投影就按 1 算，空会话本来也没有回合
+    // 拿不到投影就按空会话处理，下面 append 失败会走 catch
   }
   try {
     session.append([
-      ['turn/start', { turn }],
-      ['turn/end', { turn, reason: { kind: 'completed' } }],
+      ['turn/start', { turn: 0 }],
+      ['turn/end', { turn: 0, reason: { kind: 'completed' } }],
     ])
     return true
   } catch (error) {

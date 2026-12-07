@@ -84,12 +84,19 @@ compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词�
 沿用过来的标题也要等第一条消息才显出来。会话本身、状态和提示词注入在切过去时就已经就绪。
 
 所以 commit 写完状态后由 Host 补一对空的回合边界（`markSessionContinued`：`turn/start` +
-`turn/end`，理由是 `completed`）。dsh 的 `sessionListMetadata` 投影只认 `turn/start`，
-补上这对事件会话就不再是草稿：输入框落到对话界面底部，侧栏按继承来的标题显示。事件不带
-任何消息，`deriveMessages()` 仍是空的，模型历史干净；两个事件一次批量提交，避免留一个
-没闭合的回合被下次加载当成崩溃尾巴去修。回合号接着 `turnBoundary.lastTurn` 往下排，
-agent 之后真的开回合是第 2 个，不会撞号。会话当时不在 Host 进程里、或者已经有未闭合回合，
-就跳过，界面退回原来的空白起步页。
+`turn/end`，回合号 0，理由是 `completed`）。dsh 的 `sessionListMetadata` 投影只认
+`turn/start`，补上这对事件会话就不再是草稿：输入框落到对话界面底部，侧栏按继承来的标题显示。
+事件不带任何消息，`deriveMessages()` 仍是空的，模型历史干净；两个事件一次批量提交，避免留一个
+没闭合的回合被下次加载当成崩溃尾巴去修。
+
+回合号固定写 0，不接 `lastTurn` 往下排。新会话的 agent 由 `agents.create` 建出来时就把
+`turnBoundary.lastTurn`（0）当成了自己的起点，下一个真回合由它自己算成 1。这里写 1 会和真回合
+撞号：`LocationIndex` 按回合号聚合 `turn/start`/`turn/end`，前面的空回合已经以 `completed`
+闭合，真回合的 `turn/start` 只会刷新 start，`end` 和 closed 状态留着，界面上这个回合一开始
+就是折叠的。写 0 只多一个没有节点的回合，聊天时间线不为它生成导航项，真回合从 1 开始不受影响。
+
+会话当时不在 Host 进程里、`turnBoundary.lastTurn` 已经大于 0、或者有回合没闭合，都跳过，
+界面退回原来的空白起步页。
 
 hero 界面没有会话头部，`conversation.session.header.utilities` 里的状态按钮够不着。
 补法是同一个 `conversation.input.dock` 槽再注册一个条目 `project-home`：会话快照
