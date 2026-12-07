@@ -574,6 +574,8 @@ window.__ModuleLoader__.load({
       '.dwc-home-actions{display:flex;align-items:center;gap:8px}',
       '.dwc-home-open{font:inherit;font-size:12px;line-height:16px;padding:2px 8px;border-radius:var(--dsw-radius-sm);border:0.5px solid var(--dsw-alias-border-l3);background:none;color:inherit;cursor:pointer}',
       '@media (hover:hover){.dwc-home-open:hover{background:var(--dsw-alias-interactive-bg-hover)}}',
+      // 普通会话顶部的接续卡：和滚动区平级、占自然高度，不抢滚动区的地盘。
+      '.dwc-top{margin:10px auto 0;flex:none}',
       '.dst-panel{width:min(640px,100%);max-height:min(80vh,760px);display:flex;flex-direction:column;background:var(--dsw-alias-bg-layer-1,#1f1f1f);color:var(--dsw-alias-label-primary,#eaeaea);border:0.5px solid var(--dsw-alias-border-l2,#3a3a3a);border-radius:12px;box-shadow:0 18px 48px rgba(0,0,0,.45);overflow:hidden}',
       '.dst-head{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:0.5px solid var(--dsw-alias-border-l2)}',
       '.dst-title{font-size:14px;font-weight:600;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
@@ -1017,35 +1019,22 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * 刚整理出来的会话是一张空白草稿（hero）：头部不渲染，状态按钮和面板都够不着。
-     * 在输入框上方放一张接续卡，把上一轮摘要摆出来，再给一个打开状态面板的入口。
-     * 只在会话还是 blank 时出现；发出第一条消息后自动消失，对话保持干净。
+     * 读一个会话的状态文件；`sessionId` 为空表示这次不读。
+     * 刚切过去的会话可能还没在 Host 上打开：409 时等一下再试，别让卡片空着。
      */
-    function HomeStatusCard(props) {
-      var t = props.t
-      var sessionId = props.sessionId
-      var session = props.session
-      var blank = session !== undefined && session !== null && session.blank === true
+    function useProjectStatus(sessionId, cwd) {
       var statusState = useState(null)
       var status = statusState[0]
       var setStatus = statusState[1]
-      var readSessions = typeof props.useSessions === 'function'
-        ? props.useSessions
-        : function () { return undefined }
-      var cwd = readSessions(function (state) {
-        var row = state.byId[String(sessionId)]
-        return row === undefined ? '' : (row.cwd || '')
-      }) || ''
 
       useEffect(function () {
-        if (!blank || typeof sessionId !== 'string' || sessionId === '') {
+        if (typeof sessionId !== 'string' || sessionId === '') {
           setStatus(null)
           return
         }
         var alive = true
         var attempts = 0
         var timer = null
-        // 刚切过来的会话可能还没在 Host 上打开：409 时等一下再试，别让卡片空着。
         function load() {
           attempts += 1
           fetch(basePath() + '/status/read', {
@@ -1074,18 +1063,50 @@ window.__ModuleLoader__.load({
           alive = false
           if (timer !== null) clearTimeout(timer)
         }
-      }, [blank, sessionId, cwd])
+      }, [sessionId, cwd])
 
-      if (!blank || status === null) return null
+      return status
+    }
+
+    /**
+     * 主视图当前显示的会话 id。root 槽位拿不到 sessionId，只能从保留计数里认，
+     * 和状态面板在 shell.overlay 里的取法一致。
+     */
+    function activeSessionIdOf(state) {
+      var ids = Array.isArray(state.ids) ? state.ids : []
+      for (var index = 0; index < ids.length; index++) {
+        var row = state.byId[ids[index]]
+        if (row === undefined || row === null) continue
+        var retained = row.retainedBy
+        if (retained === undefined || retained === null) continue
+        if (typeof retained.mainView === 'number' && retained.mainView > 0) return ids[index]
+      }
+      return ''
+    }
+
+    /**
+     * 会话还没发过对话消息。整理补的那对空回合不带消息，`lastPromptAt` 仍是空，
+     * 所以刚整理出来的会话认成「刚接上」；发过一句就不是了。
+     * 投影没到（值是 undefined）时不下结论，宁可不显示。
+     */
+    function isFreshSession(row) {
+      if (row.blank === true || row.running === true) return false
+      var values = row.projectionValues
+      var meta = values === undefined || values === null ? undefined : values.sessionListMetadata
+      if (meta === undefined || meta === null) return false
+      return meta.lastPromptAt === null || meta.lastPromptAt === undefined
+    }
+
+    /** 接续卡：上次整理的时间、上一轮摘要、打开状态面板的入口。 */
+    function StatusContinuationCard(props) {
+      var t = props.t
+      var status = props.status
       var summary = typeof status.summary === 'string' ? status.summary : ''
       var goal = typeof status.goal === 'string' ? status.goal : ''
-      var state = typeof status.state === 'string' ? status.state : ''
-      if (summary === '' && goal === '' && state === '') return null
+      var current = typeof status.state === 'string' ? status.state : ''
+      if (summary === '' && goal === '' && current === '') return null
       var updatedAt = typeof status.updatedAt === 'string' ? status.updatedAt : ''
-      function openPanel() {
-        panelSet({ open: true, sessionId: sessionId, cwd: cwd })
-      }
-      return h('div', { className: 'dwc-home' },
+      return h('div', { className: props.className },
         h('div', { className: 'dwc-home-head' },
           Icon(ICON_CONTEXT),
           h('span', { className: 'dwc-home-title' }, t('homeStatusTitle')),
@@ -1098,8 +1119,68 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'dwc-home-open',
-            onClick: openPanel,
+            onClick: props.onOpen,
           }, t('homeStatusOpen'))))
+    }
+
+    /**
+     * 会话还是空白草稿（hero）时的兜底：hero 不渲染头部，状态按钮和面板都够不着，
+     * 所以在输入框上方摆接续卡。补回合边界失败、会话退回 hero 时就靠这一张。
+     */
+    function HomeStatusCard(props) {
+      var sessionId = props.sessionId
+      var session = props.session
+      var blank = session !== undefined && session !== null && session.blank === true
+      var readSessions = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return undefined }
+      var cwd = readSessions(function (state) {
+        var row = state.byId[String(sessionId)]
+        return row === undefined ? '' : (row.cwd || '')
+      }) || ''
+      var status = useProjectStatus(blank ? sessionId : undefined, cwd)
+      if (!blank || status === null) return null
+      return h(StatusContinuationCard, {
+        t: props.t,
+        status: status,
+        className: 'dwc-home',
+        onOpen: function () { panelSet({ open: true, sessionId: sessionId, cwd: cwd }) },
+      })
+    }
+
+    /**
+     * 整理完直接进的是一个普通会话：头部有了，对话却是空的，顶部看不到上一轮停在哪。
+     * 在对话区顶部摆一张接续卡（对话区第一个流式位置，不进滚动内容），
+     * 发出第一条消息后自己撤掉，对话保持干净。
+     *
+     * 为什么走 hero.frame 而不是会话内的 dock：dock 在输入框上方，会话态下贴着屏幕底部，
+     * 用户看的是顶部；这一层包住滚动区，能当对话区顶部的横幅，且用 display:contents
+     * 的兄弟节点插进去，不破坏滚动区本身的 flex 布局。
+     */
+    function ContinueStrip(props) {
+      var readSessions = typeof props.useSessions === 'function'
+        ? props.useSessions
+        : function () { return undefined }
+      var sessionId = readSessions(activeSessionIdOf) || ''
+      var cwd = readSessions(function (state) {
+        var row = state.byId[sessionId]
+        return row === undefined ? '' : (row.cwd || '')
+      }) || ''
+      var fresh = readSessions(function (state) {
+        var row = state.byId[sessionId]
+        return row === undefined || row === null ? false : isFreshSession(row)
+      }) === true
+      var status = useProjectStatus(props.hero === true || !fresh ? undefined : sessionId, cwd)
+      var strip = props.hero === true || !fresh || status === null
+        ? null
+        : h(StatusContinuationCard, {
+            t: props.t,
+            status: status,
+            className: 'dwc-home dwc-top',
+            onOpen: function () { panelSet({ open: true, sessionId: sessionId, cwd: cwd }) },
+          })
+      if (strip === null) return props.children
+      return h(React.Fragment, null, strip, props.children)
     }
 
     var TODO_STATE = { mode: false, todos: [], cwd: '', loaded: false, loading: false, error: '', doneOpen: false, headerMenu: false }
@@ -3291,6 +3372,19 @@ window.__ModuleLoader__.load({
             })
           })
         }, 'dsh-project: home status card')
+
+        // 整理后直接进的普通会话：对话区顶部的接续卡。空了就自己撤，不影响别的会话。
+        ctx.effect(function () {
+          return ctx.slots.inject('conversation.hero.frame', function () {
+            return ctx.slots.register({
+              name: 'conversation.hero.frame',
+              id: 'project-continue',
+              order: 30,
+            }, function (props) {
+              return h(ContinueStrip, Object.assign({}, props, { t: t }))
+            })
+          })
+        }, 'dsh-project: continuation strip')
 
         ctx.effect(function () {
           return ctx.slots.inject('shell.overlay', function () {

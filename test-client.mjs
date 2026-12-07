@@ -97,9 +97,15 @@ const checks = [
   ['keeps the generating row in the session being tidied', /function TidyProgressDock[\s\S]*?progress\.running && String\(progress\.sessionId\) === String\(props\.sessionId\)[\s\S]*?return null/],
   ['adds a status card to the blank-session dock', /'conversation\.input\.dock'[\s\S]*?id: 'project-home'/],
   ['shows the status card only while the session is blank', /function HomeStatusCard[\s\S]*?session\.blank === true[\s\S]*?if \(!blank \|\| status === null\) return null/],
-  ['reads the card status through the existing read route', /function HomeStatusCard[\s\S]*?basePath\(\) \+ '\/status\/read'/],
-  ['retries the card read while the session is not live yet', /function HomeStatusCard[\s\S]*?payload\.code === 'session\/not-live'[\s\S]*?setTimeout\(load, 500\)/],
+  ['reads the card status through the existing read route', /function useProjectStatus[\s\S]*?basePath\(\) \+ '\/status\/read'/],
+  ['retries the card read while the session is not live yet', /function useProjectStatus[\s\S]*?payload\.code === 'session\/not-live'[\s\S]*?setTimeout\(load, 500\)/],
   ['opens the existing panel from the card', /function HomeStatusCard[\s\S]*?panelSet\(\{ open: true, sessionId: sessionId, cwd: cwd \}\)/],
+  // 整理后直接进的是普通会话（补过空回合），顶部得能看到上一轮；hero 的 dock 卡到不了那里。
+  ['puts a continuation strip at the top of a continued conversation', /slots\.inject\('conversation\.hero\.frame'[\s\S]*?id: 'project-continue'/],
+  ['renders the strip beside the scroll body, not around it', /function ContinueStrip[\s\S]*?return h\(React\.Fragment, null, strip, props\.children\)/],
+  ['keeps the strip out of the blank hero', /function ContinueStrip[\s\S]*?props\.hero === true \|\| !fresh/],
+  ['finds the visible session through its main-view retention', /function activeSessionIdOf[\s\S]*?retained\.mainView > 0/],
+  ['drops the strip once the session has a prompt', /function isFreshSession[\s\S]*?meta\.lastPromptAt === null/],
   ['marks the tidied session in the sidebar row', /slots\.inject\('sidebar\.session\.row\.trailing'[\s\S]*?id: 'project-tidy-badge'/],
   ['shows the badge only on the session that owns the confirm', /function TidySessionBadge[\s\S]*?String\(state\.sessionId\) !== mine[\s\S]*?dwc-tidy-badge/],
   ['shows the running tidy on that session row', /function TidySessionBadge[\s\S]*?progress\.running && String\(progress\.sessionId\) === mine[\s\S]*?t\('tidyRunning'\)/],
@@ -222,23 +228,25 @@ assert.deepEqual(injections, [
   'conversation.session.header.utilities',
   'conversation.input.dock',
   'conversation.input.dock',
+  'conversation.hero.frame',
   'shell.overlay',
   'sidebar.footer.action',
   'sidebar.workspaces.header.label',
   'sidebar.workspaces.header.action',
   'sidebar.session.row.trailing',
 ])
-assert.equal(registrations.length, 8)
+assert.equal(registrations.length, 9)
 assert.equal(registrations[0].options.id, 'project')
 assert.equal(registrations[1].options.id, 'project-tidy')
 assert.equal(registrations[2].options.id, 'project-home')
-assert.equal(registrations[3].options.id, 'project')
-assert.equal(registrations[4].options.id, 'project-todos')
-assert.equal(registrations[5].options.name, 'sidebar.workspaces.header.label')
-assert.equal(registrations[6].options.name, 'sidebar.workspaces.header.action')
-assert.equal(registrations[6].options.id, 'project-view-switch')
-assert.equal(registrations[7].options.name, 'sidebar.session.row.trailing')
-assert.equal(registrations[7].options.id, 'project-tidy-badge')
+assert.equal(registrations[3].options.id, 'project-continue')
+assert.equal(registrations[4].options.id, 'project')
+assert.equal(registrations[5].options.id, 'project-todos')
+assert.equal(registrations[6].options.name, 'sidebar.workspaces.header.label')
+assert.equal(registrations[7].options.name, 'sidebar.workspaces.header.action')
+assert.equal(registrations[7].options.id, 'project-view-switch')
+assert.equal(registrations[8].options.name, 'sidebar.session.row.trailing')
+assert.equal(registrations[8].options.id, 'project-tidy-badge')
 assert.equal(typeof registrations[0].component, 'function')
 assert.equal(styleNodes.length, 1)
 console.log('ok   installs its stylesheet once at plugin load')

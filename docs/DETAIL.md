@@ -98,11 +98,22 @@ compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词�
 会话当时不在 Host 进程里、`turnBoundary.lastTurn` 已经大于 0、或者有回合没闭合，都跳过，
 界面退回原来的空白起步页。
 
+会话补上回合、进了普通对话界面之后，顶部没有任何「上一轮」的影子：摘要只在状态面板和
+系统提示词里。所以注册一层 `conversation.hero.frame`（`project-continue`）：它包住对话
+滚动区，我们返回一个 Fragment，把接续卡作为滚动区的**同级** flex 子项插在最前面，
+滚动区本身仍是 `.body` 的直接 flex 子项，布局不动。卡片在会话区最上面，滚动区让出它的高度。
+
+出现条件三条同时成立：会话不是 hero（空白起步页走下面那张卡）、`useSessions` 里主视图
+保留的那个会话 `sessionListMetadata` 投影的 `lastPromptAt` 为空（还没发过对话消息）、
+会话没在跑。整理补的那对空回合不带消息，`lastPromptAt` 仍是空，所以刚整理出来的会话正好命中；
+发出第一条消息（或会话开始跑）卡片自己撤掉。root 槽位拿不到 `sessionId`，当前会话靠
+`retainedBy.mainView > 0` 从列表里认，和状态面板在 `shell.overlay` 里的取法一致。
+
 hero 界面没有会话头部，`conversation.session.header.utilities` 里的状态按钮够不着。
 补法是同一个 `conversation.input.dock` 槽再注册一个条目 `project-home`：会话快照
 `blank === true` 时渲染接续卡（标题「上次整理」、`summary`、打开面板的按钮），
 `blank` 变假，卡片自己消失。上面那对回合事件补成功之后这条卡基本不再出现，它是那种
-「会话不在 Host 上、补不上回合」时的兜底。卡片和面板走同一条 `/status/read`；
+「会话不在 Host 上、补不上回合」时的兜底。两张卡和面板走同一条 `/status/read`；
 tidy 刚切过去时新会话可能还没在 Host 上打开（`session/not-live`，409），客户端
 每 500ms 重试，最多 6 次，等会话活了再显示摘要。
 
