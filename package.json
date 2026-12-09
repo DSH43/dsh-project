@@ -18,6 +18,7 @@
     "host.js",
     "context.js",
     "status.js",
+    "recovery.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",

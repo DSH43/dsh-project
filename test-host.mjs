@@ -47,6 +47,9 @@ const systemPrompt = {
 /** 假的工作区注册表：够跑通 create / get / delete / list 和标题、会话绑定。 */
 const workspaceRecords = new Map()
 const grantedRoots = []
+const listeners = new Map()
+const compactionCalls = []
+let compactionResult = { shadowedSeqs: [] }
 let workspaceSeq = 0
 function workspaceEntity(record) {
   return {
@@ -111,7 +114,24 @@ const ctx = {
     if (name === 'sessions') return { get: id => (id === 'session-1' ? session : undefined) }
     if (name === 'agents') return { get: id => (id === 'session-1' ? { id, session } : undefined) }
     if (name === 'systemPrompt') return systemPrompt
+    if (name === 'compaction') {
+      return {
+        async compactIfNeeded(agent, trigger) {
+          compactionCalls.push({ agent, trigger })
+          return compactionResult
+        },
+      }
+    }
     return undefined
+  },
+  on(event, listener) {
+    if (!listeners.has(event)) listeners.set(event, [])
+    listeners.get(event).push(listener)
+    return () => {
+      const list = listeners.get(event) ?? []
+      const index = list.indexOf(listener)
+      if (index >= 0) list.splice(index, 1)
+    }
   },
   inject(names, callback) {
     if (names.includes('systemPrompt')) callback({ systemPrompt })
@@ -159,6 +179,60 @@ await test('registers the prompt section and routes', () => {
   assert.ok(routes.has('/plugins/dsh-project/preview'))
   assert.ok(routes.has('/plugins/dsh-project/open'))
   assert.ok(routes.has('/plugins/dsh-project/selftest'))
+})
+
+await test('compacts once and retries a request the route refused', async () => {
+  const handler = (listeners.get('agent/request-error') ?? [])[0]
+  assert.equal(typeof handler, 'function', 'request recovery listener registered')
+  compactionCalls.length = 0
+  const signal = new AbortController().signal
+  const agent = { session: { surface: { nodes: [] } } }
+
+  const action = await handler({ agent, failure: { code: 'INVALID_REQUEST', status: 400 }, signal }, async () => 'next')
+  assert.deepEqual(action, { kind: 'retry' })
+  assert.equal(compactionCalls.length, 1)
+  assert.equal(compactionCalls[0].trigger, 'context-overflow')
+
+  const again = await handler({ agent, failure: { code: 'INVALID_REQUEST', status: 400 }, signal }, async () => 'next')
+  assert.equal(again, 'next', 'the retry budget is spent')
+  assert.equal(compactionCalls.length, 1)
+
+  listeners.get('agent/status')[0]({ agent, status: 'idle' })
+  compactionCalls.length = 0
+  const nextTurn = await handler({ agent, failure: { code: 'INVALID_REQUEST', status: 400 }, signal }, async () => 'next')
+  assert.deepEqual(nextTurn, { kind: 'retry' }, 'a new turn gets a fresh budget')
+})
+
+await test('leaves a rejected request that still carries an image to the image-offload seam', async () => {
+  const handler = (listeners.get('agent/request-error') ?? [])[0]
+  compactionCalls.length = 0
+  const agent = {
+    session: {
+      surface: { nodes: [1] },
+      eventAt: () => ({ type: 'user/message' }),
+      deriveEventMessage: () => ({ content: [{ type: 'image', attachment: { name: 'shot.png' } }] }),
+    },
+  }
+  const action = await handler(
+    { agent, failure: { code: 'INVALID_REQUEST', status: 400 }, signal: new AbortController().signal },
+    async () => 'next',
+  )
+  assert.equal(action, 'next')
+  assert.equal(compactionCalls.length, 0)
+})
+
+await test('leaves canonical overflow and no-op compaction alone', async () => {
+  const handler = (listeners.get('agent/request-error') ?? [])[0]
+  const signal = new AbortController().signal
+  const agent = { session: { surface: { nodes: [] } } }
+  compactionCalls.length = 0
+  assert.equal(await handler({ agent, failure: { code: 'CONTEXT_WINDOW_EXCEEDED' }, signal }, async () => 'next'), 'next')
+  assert.equal(compactionCalls.length, 0)
+
+  compactionResult = null
+  assert.equal(await handler({ agent, failure: { code: 'INVALID_REQUEST', status: 400 }, signal }, async () => 'next'), 'next')
+  assert.equal(compactionCalls.length, 1, 'a compaction that finds no range does not retry blind')
+  compactionResult = { shadowedSeqs: [] }
 })
 
 await test('injects the route base into index.html', () => {
