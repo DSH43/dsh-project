@@ -39,7 +39,6 @@ import {
   ContextConflictError,
 } from './context.js'
 import { installStatus, resolveStatusConfig, findTodoBySessionSync } from './status.js'
-import { installRequestRecovery } from './recovery.js'
 
 const BASE_PATH = '/plugins/dsh-project'
 const CONTEXT_ROUTE = BASE_PATH + '/context'
@@ -543,8 +542,6 @@ async function handleSelftest(ctx, req, res) {
  * @param {unknown} config - loader 传入的 config。
  */
 export function apply(ctx, config) {
-  // 请求被路由拒收时的压缩重试，不依赖 webServer，先挂。
-  ctx.effect(() => installRequestRecovery(ctx), 'dsh-project: request recovery')
   const webServer = ctx.get('webServer')
   if (webServer === undefined) {
     console.warn('[dsh-project] webServer 服务不可用，跳过挂载')
