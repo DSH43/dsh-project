@@ -1722,6 +1722,16 @@ window.__ModuleLoader__.load({
         if (state.todos[i].status === 'done') done.push(state.todos[i])
         else open.push(state.todos[i])
       }
+      // 待办按会话最后活跃时间排，跟侧栏会话行的顺序一致；会话已经不在列表里
+      // （删了、归档了）就拿记录上的更新时间兜底。host 那边按记录 updatedAt 排，
+      // 只有整理落盘时才变，看着会像「按最后一个会话结束时间」排。
+      var activityTimeOf = function (todo) {
+        var at = lastActive(todo.sessionId)
+        if (at !== undefined) return at
+        var recorded = Date.parse(typeof todo.updatedAt === 'string' ? todo.updatedAt : '')
+        return Number.isFinite(recorded) ? recorded : 0
+      }
+      open.sort(function (left, right) { return activityTimeOf(right) - activityTimeOf(left) })
       // 没绑待办、又开在共用目录里的会话就是临时会话。单独列一组，切到别的
       // 待办之后还能从这里点回去，不用绕到「工作区」视图。
       var tempRows = []

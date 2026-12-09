@@ -65,6 +65,8 @@ const checks = [
   ['falls back to a todo cwd or the prepared cwd', /fromHost !== '' \? fromHost/],
   ['edits a todo title and scope through its own route', /\/todos\/edit/],
   ['reads the last activity from the session list', /row\.updatedAt/],
+  ['sorts open todos by session activity, not the record update time', /var activityTimeOf = function \(todo\)[\s\S]*?open\.sort\(function \(left, right\) \{ return activityTimeOf\(right\) - activityTimeOf\(left\) \}\)/],
+  ['falls back to the record time when the session is gone', /activityTimeOf = function \(todo\)[\s\S]*?Date\.parse\(typeof todo\.updatedAt/],
   ['reads live session status from the slot hook', /props\.useSessionStatus/],
   ['shows the running state on todo rows', /todoStatusWorking/],
   ['shows the approval state on todo rows', /todoStatusApproval/],
