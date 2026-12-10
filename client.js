@@ -1503,6 +1503,35 @@ window.__ModuleLoader__.load({
       count > 0 ? h('span', { className: 'dwc-todo-count' }, String(count)) : null)
     }
 
+    /**
+     * 会话实时状态换算成行内徽标：待办行和「临时」行共用同一套。
+     * 优先级跟 dsh 侧栏会话行一致：待处理 > 运行中 > 刚结束 > 空闲。
+     * 拿不到状态钩子（老版本 dsh）时 live 是 undefined，返回 null，别把行错标成空闲。
+     */
+    function liveStatusBadge(live, t) {
+      if (live === undefined || live === null) return null
+      var kind = live.kind
+      if (kind === 'approval') return { tone: 'warning', label: t('todoStatusApproval') }
+      if (kind === 'plan-review') return { tone: 'warning', label: t('todoStatusReview') }
+      if (kind === 'question') return { tone: 'warning', label: t('todoStatusAnswer') }
+      if (live.running === true) return { tone: 'ongoing', label: t('todoStatusWorking') }
+      if (live.finished === true) return { tone: 'done', label: t('todoStatusFinished') }
+      return { tone: 'idle', label: t('todoStatusIdle') }
+    }
+
+    /** 徽标节点：运行中画旋转环，其余画状态点；文案同时给 title 和读屏。 */
+    function statusBadgeEl(badge) {
+      if (badge === null) return null
+      return h('span', {
+        className: 'dwc-todo-status is-' + badge.tone,
+        title: badge.hint || badge.label,
+      },
+      badge.tone === 'ongoing'
+        ? h('span', { className: 'dwc-todo-status-icon', 'aria-hidden': 'true' }, spinRing({ size: 12, className: badge.spinClass }))
+        : h('span', { className: 'dwc-todo-dot', 'aria-hidden': 'true' }),
+      h('span', null, badge.label))
+    }
+
     function todoRow(todo, t, listed, services, refresh, done, lastActive, statusOf, currentId, pendingTidy, runningTidy) {
       var hasSession = typeof listed === 'function' && listed(todo.sessionId)
       var isCurrent = typeof currentId === 'string' && currentId !== '' && todo.sessionId === currentId
@@ -1520,14 +1549,8 @@ window.__ModuleLoader__.load({
         badge = { tone: 'ongoing', label: t('tidyRunning'), hint: t('tidyRunningHint'), spinClass: 'dwc-tidy-badge-spin' }
       } else if (pending) {
         badge = { tone: 'review', label: t('tidyDone'), hint: t('tidyDoneHint') }
-      } else if (!done && hasSession && live !== undefined) {
-        var kind = live.kind
-        if (kind === 'approval') badge = { tone: 'warning', label: t('todoStatusApproval') }
-        else if (kind === 'plan-review') badge = { tone: 'warning', label: t('todoStatusReview') }
-        else if (kind === 'question') badge = { tone: 'warning', label: t('todoStatusAnswer') }
-        else if (live.running === true) badge = { tone: 'ongoing', label: t('todoStatusWorking') }
-        else if (live.finished === true) badge = { tone: 'done', label: t('todoStatusFinished') }
-        else badge = { tone: 'idle', label: t('todoStatusIdle') }
+      } else if (!done && hasSession) {
+        badge = liveStatusBadge(live, t)
       }
       var meta = []
       if (Array.isArray(todo.scope) && todo.scope.length > 0) {
@@ -1573,14 +1596,7 @@ window.__ModuleLoader__.load({
             onClick: function (event) { event.stopPropagation(); todoReopen(todo, t, services, refresh) },
           }, t('todoReopen'))) : null,
         h('div', { className: 'dwc-todo-item-meta' },
-          badge !== null ? h('span', {
-            className: 'dwc-todo-status is-' + badge.tone,
-            title: badge.hint || badge.label,
-          },
-          badge.tone === 'ongoing'
-            ? h('span', { className: 'dwc-todo-status-icon', 'aria-hidden': 'true' }, spinRing({ size: 12, className: badge.spinClass }))
-            : h('span', { className: 'dwc-todo-dot', 'aria-hidden': 'true' }),
-          h('span', null, badge.label)) : null,
+          statusBadgeEl(badge),
           meta.map(function (text, index) { return h('span', { key: index }, text) })))
     }
 
@@ -1722,16 +1738,41 @@ window.__ModuleLoader__.load({
         if (state.todos[i].status === 'done') done.push(state.todos[i])
         else open.push(state.todos[i])
       }
-      // 待办按会话最后活跃时间排，跟侧栏会话行的顺序一致；会话已经不在列表里
-      // （删了、归档了）就拿记录上的更新时间兜底。host 那边按记录 updatedAt 排，
-      // 只有整理落盘时才变，看着会像「按最后一个会话结束时间」排。
+      // 整理结果待确认：卡片只在它那条会话的输入框上方，列表里先标出来。
+      var tidyConfirm = useTidyConfirm()
+      var pendingTidy = function (id) {
+        return tidyConfirm.open && String(tidyConfirm.sessionId) === String(id)
+      }
+      // 正在生成的那条也要在卡片上看得出来：进那条会话才能看到进度行。
+      var tidyProgress = useTidyProgress()
+      var runningTidy = function (id) {
+        return tidyProgress.running && String(tidyProgress.sessionId) === String(id)
+      }
+      // 活跃 = 正在跑，或者在等人动手（授权/计划确认/回答，以及插件的整理确认）。
+      // 列表是给人看「现在在干什么」的，活跃的必须压在空闲上面，不能沉到底下。
+      var isActiveSession = function (id) {
+        if (typeof statusOf !== 'function' || id === undefined || id === null) return false
+        var live = statusOf(id)
+        return live !== undefined && (live.running === true || live.kind !== '')
+      }
+      var isActiveTodo = function (todo) {
+        if (runningTidy(todo.sessionId) || pendingTidy(todo.sessionId)) return true
+        return isActiveSession(todo.sessionId)
+      }
+      // 活跃优先，同一档里再按会话最后活跃时间倒序；会话已经不在列表里（删了、
+      // 归档了）就拿记录上的更新时间兜底。host 那边按记录 updatedAt 排，只有整理
+      // 落盘时才变，看着会像「按最后一个会话结束时间」排。
       var activityTimeOf = function (todo) {
         var at = lastActive(todo.sessionId)
         if (at !== undefined) return at
         var recorded = Date.parse(typeof todo.updatedAt === 'string' ? todo.updatedAt : '')
         return Number.isFinite(recorded) ? recorded : 0
       }
-      open.sort(function (left, right) { return activityTimeOf(right) - activityTimeOf(left) })
+      open.sort(function (left, right) {
+        var rank = (isActiveTodo(right) ? 1 : 0) - (isActiveTodo(left) ? 1 : 0)
+        if (rank !== 0) return rank
+        return activityTimeOf(right) - activityTimeOf(left)
+      })
       // 没绑待办、又开在共用目录里的会话就是临时会话。单独列一组，切到别的
       // 待办之后还能从这里点回去，不用绕到「工作区」视图。
       var tempRows = []
@@ -1748,7 +1789,12 @@ window.__ModuleLoader__.load({
         } catch (error) {
           console.warn('[dsh-project] temp session parse failed', error)
         }
-        tempRows.sort(function (left, right) { return right.updatedAt - left.updatedAt })
+        // 跟待办行一个规矩：跑着的和等人处理的排前面，同一档里按最后活跃时间。
+        tempRows.sort(function (left, right) {
+          var rank = (isActiveSession(right.id) ? 1 : 0) - (isActiveSession(left.id) ? 1 : 0)
+          if (rank !== 0) return rank
+          return right.updatedAt - left.updatedAt
+        })
       }
       var openTempSession = function (id) {
         var live = typeof services === 'function' ? services() : {}
@@ -1768,16 +1814,6 @@ window.__ModuleLoader__.load({
       var quickBusyState = useState(false)
       var quickBusy = quickBusyState[0]
       var setQuickBusy = quickBusyState[1]
-      // 整理结果待确认：卡片只在它那条会话的输入框上方，列表里先标出来。
-      var tidyConfirm = useTidyConfirm()
-      var pendingTidy = function (id) {
-        return tidyConfirm.open && String(tidyConfirm.sessionId) === String(id)
-      }
-      // 正在生成的那条也要在卡片上看得出来：进那条会话才能看到进度行。
-      var tidyProgress = useTidyProgress()
-      var runningTidy = function (id) {
-        return tidyProgress.running && String(tidyProgress.sessionId) === String(id)
-      }
       return h('div', { className: 'dwc-todo-browser' },
         h('div', { className: 'dwc-todo-head' },
           // 待办模式的标题同样是下拉：点「待办 ⌄」切回工作区。
@@ -1815,6 +1851,8 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dwc-todo-list' }, tempRows.map(function (row) {
             var title = row.title !== '' ? row.title : t('todoTempUntitled')
             var isCurrent = currentId !== '' && String(currentId) === String(row.id)
+            // 临时会话也是会话：跑没跑、在等授权还是等回答，行里得跟待办行一样说得出来。
+            var badge = liveStatusBadge(typeof statusOf === 'function' ? statusOf(row.id) : undefined, t)
             return h('div', {
               className: 'dwc-todo-item is-clickable' + (isCurrent ? ' is-current' : ''),
               key: row.id,
@@ -1832,8 +1870,9 @@ window.__ModuleLoader__.load({
                     tempDeleteDialog(row.id, title, t, refreshSessions)
                   },
                 }, Icon(ICON_CLOSE))),
-              row.updatedAt > 0 ? h('div', { className: 'dwc-todo-item-meta' },
-                h('span', null, t('todoLastActive', { time: shortTime(row.updatedAt) }))) : null)
+              badge !== null || row.updatedAt > 0 ? h('div', { className: 'dwc-todo-item-meta' },
+                statusBadgeEl(badge),
+                row.updatedAt > 0 ? h('span', null, t('todoLastActive', { time: shortTime(row.updatedAt) })) : null) : null)
           }))) : null,
         done.length > 0 ? h('div', { className: 'dwc-todo-done' },
           h('button', { type: 'button', className: 'dwc-todo-done-toggle', onClick: function () { todoSet({ doneOpen: !TODO_STATE.doneOpen }) } }, t('todoDoneCount', { n: done.length })),
