@@ -81,32 +81,29 @@ compact 检查点用 `source.kind === 'compact-checkpoint'` 认，进提示词�
 （`上一轮：…`）注入系统提示词，也在状态面板里显示成「上一轮」。这样对话从第一条真消息开始，
 不出现一条假用户消息加一句模型待命回复。
 
-代价是 dsh 的空白会话语义：新会话在发出第一条消息之前仍显示成侧栏的「新会话」草稿，
-沿用过来的标题也要等第一条消息才显出来。会话本身、状态和提示词注入在切过去时就已经就绪。
+commit 写完状态就结束，不往新会话的会话日志里写任何事件。摘要放在状态文件里、通过
+`project:status` 注入；界面上的接续卡由客户端渲染。会话本身、状态和提示词注入在切过去时
+就已经就绪。
 
-所以 commit 写完状态后由 Host 补一对空的回合边界（`markSessionContinued`：`turn/start` +
-`turn/end`，回合号 0，理由是 `completed`）。dsh 的 `sessionListMetadata` 投影只认
-`turn/start`，补上这对事件会话就不再是草稿：输入框落到对话界面底部，侧栏按继承来的标题显示。
-事件不带任何消息，`deriveMessages()` 仍是空的，模型历史干净；两个事件一次批量提交，避免留一个
-没闭合的回合被下次加载当成崩溃尾巴去修。
+代价是界面：新会话在用户发出第一条消息之前就是 dsh 的空白草稿，输入框居中、侧栏显示
+「新会话」（标题已经写进会话了，但 blank 的行不显示标题）。这不是没做完，是 dsh 的 blank
+判定只看 `turn/start`：已命名的空会话仍要能被「新建会话」复用，所以 `session/title`、
+`command/run`、`plan/mode` 这类独立事件都不翻这个位（`session-list-blank.host.spec.ts`）。
 
-回合号固定写 0，不接 `lastTurn` 往下排。新会话的 agent 由 `agents.create` 建出来时就把
-`turnBoundary.lastTurn`（0）当成了自己的起点，下一个真回合由它自己算成 1。这里写 1 会和真回合
-撞号：`LocationIndex` 按回合号聚合 `turn/start`/`turn/end`，前面的空回合已经以 `completed`
-闭合，真回合的 `turn/start` 只会刷新 start，`end` 和 closed 状态留着，界面上这个回合一开始
-就是折叠的。写 0 只多一个没有节点的回合，聊天时间线不为它生成导航项，真回合从 1 开始不受影响。
+早先这里补过一对空的 `turn/start` + `turn/end`，回合号还固定写 0。后果是整个会话打不开：
+V4 加载校验要求第一个回合是 1、之后逐个 +1，重放到第一个 `turn/start` 就抛
+`turn/start does not open the expected turn`。写 1 也不行，Agent 在 `agents.create` 时就把
+下一个回合号定死了，事后再补，它开回合仍按自己那个号，编号撞上一样是坏日志。结论：这个位置
+没有合法的空回合可补，只能不写。
 
-会话当时不在 Host 进程里、`turnBoundary.lastTurn` 已经大于 0、或者有回合没闭合，都跳过，
-界面退回原来的空白起步页。
-
-会话补上回合、进了普通对话界面之后，顶部没有任何「上一轮」的影子：摘要只在状态面板和
+进了普通对话界面之后，顶部没有任何「上一轮」的影子：摘要只在状态面板和
 系统提示词里。所以注册一层 `conversation.hero.frame`（`project-continue`）：它包住对话
 滚动区，我们返回一个 Fragment，把接续卡作为滚动区的**同级** flex 子项插在最前面，
 滚动区本身仍是 `.body` 的直接 flex 子项，布局不动。卡片在会话区最上面，滚动区让出它的高度。
 
 出现条件三条同时成立：会话不是 hero（空白起步页走下面那张卡）、`useSessions` 里主视图
 保留的那个会话 `sessionListMetadata` 投影的 `lastPromptAt` 为空（还没发过对话消息）、
-会话没在跑。整理补的那对空回合不带消息，`lastPromptAt` 仍是空，所以刚整理出来的会话正好命中；
+会话没在跑。刚整理出来的会话一条消息都没有，`lastPromptAt` 是空，正好命中；
 发出第一条消息（或会话开始跑）卡片自己撤掉。root 槽位拿不到 `sessionId`，当前会话靠
 `retainedBy.mainView > 0` 从列表里认，和状态面板在 `shell.overlay` 里的取法一致。
 

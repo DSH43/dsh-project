@@ -63,8 +63,6 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
   // 用来核对「整理完进入对话界面」补的那对空回合。
   const freshSessions = new Map()
   const appended = []
-  // 新会话在 Host 上的回合投影：默认空会话（lastTurn 0、没有未闭合回合）。
-  let boundary = { openTurnStartSeq: null, lastTurn: 0 }
   function freshSession(id) {
     if (!freshSessions.has(id)) {
       freshSessions.set(id, {
@@ -102,7 +100,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
   }
   const values = {
     sessions: { get: (id) => (id === SESSION_ID ? session : freshSession(id)) },
-    agents: { get: (id) => (id === SESSION_ID ? agent : undefined), turnBoundaryOf: () => boundary },
+    agents: { get: (id) => (id === SESSION_ID ? agent : undefined) },
     workspaceRegistry,
     webServer: { register: (route) => { routes.push(route); return () => {} } },
     compaction,
@@ -150,7 +148,7 @@ async function bench({ modelOutput = MODEL_OUTPUT, target, messages: inputMessag
     return res
   }
   // setBoundary 让「会话已有回合」的用例改 Host 侧的回合投影。
-  return { cwd, session, prompts, sections, workspaces, appended, call, setBoundary: (next) => { boundary = next }, cleanup: () => rm(cwd, { recursive: true, force: true }) }
+  return { cwd, session, prompts, sections, workspaces, appended, call, cleanup: () => rm(cwd, { recursive: true, force: true }) }
 }
 
 async function exists(path) {
@@ -195,13 +193,10 @@ async function exists(path) {
   }
   const committed = await b.call('/plugins/dsh-project/status/commit', { sessionId: SESSION_ID, newSessionId: 'session-tidy-next', status })
   assert.equal(committed.status, 200, JSON.stringify(committed.payload))
-  // 整理完的新会话不能再是空白草稿：补一对空回合，输入框才落到对话界面底部。
-  // 回合号必须是 0：新会话的 agent 建好时就冻结了下一个回合号 1，写 1 会撞号。
-  const continued = b.appended.find(entry => entry.sessionId === 'session-tidy-next')
-  assert.notEqual(continued, undefined, 'commit 要给新会话补上回合边界')
-  assert.deepEqual(continued.events.map(event => event[0]), ['turn/start', 'turn/end'])
-  assert.deepEqual(continued.events[0][1], { turn: 0 })
-  assert.deepEqual(continued.events[1][1], { turn: 0, reason: { kind: 'completed' } })
+  // tidy 不往新会话的日志里写任何事件：摘要归状态文件和系统提示词，界面接续卡由
+  // 客户端渲染。往空会话里塞 turn 边界会让 V4 日志的加载校验失败（回合必须从 1 起
+  // 逐个递增），重启后整个会话打不开。
+  assert.deepEqual(b.appended, [], 'commit 不该往新会话写会话事件')
   const saved = JSON.parse(await readFile(join(b.cwd, '.dsh/status', SESSION_ID + '.json'), 'utf8'))
   assert.equal(saved.project, 'mark2')
   assert.equal(saved.summary, '落地页改版中；下一步：写定价页', 'commit 也要补上漏掉的摘要')
@@ -219,27 +214,6 @@ async function exists(path) {
   assert.match(rendered, /当前状态：落地页改版中/)
   assert.match(rendered, /决策：只做 A/)
   await b.cleanup()
-}
-
-// 2a. 已经有回合、或者回合没闭合的会话不补空回合：它本来就不是草稿，
-// 插一个回合 0 只会把后面的编号和折叠状态搅乱。
-{
-  for (const boundary of [{ openTurnStartSeq: null, lastTurn: 2 }, { openTurnStartSeq: 7, lastTurn: 2 }]) {
-    const b = await bench({ target: { provider: 'p', model: 'm' } })
-    b.setBoundary(boundary)
-    const committed = await b.call('/plugins/dsh-project/status/commit', {
-      sessionId: SESSION_ID,
-      newSessionId: 'session-tidy-next',
-      status: { project: 'mark2', summary: '接着做', goal: '把事做完', state: '进行中' },
-    })
-    assert.equal(committed.status, 200, JSON.stringify(committed.payload))
-    assert.equal(
-      b.appended.some(entry => entry.sessionId === 'session-tidy-next'),
-      false,
-      '已有回合的会话不该再补空回合：' + JSON.stringify(boundary),
-    )
-    await b.cleanup()
-  }
 }
 
 // 2b. commit 带 newSessionId：新会话拿到同一份状态，别的会话读不到。
